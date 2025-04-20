@@ -7,8 +7,13 @@ from constants import JOB_DAYS_DURATION
 import psycopg2
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
-CONNECTION = psycopg2.connect(DATABASE_URL, sslmode="require")
+CONNECTION = psycopg2.connect(DATABASE_URL)
 
+def db_migrate():
+    global CONNECTION
+    with open('./init.sql', 'r') as f:
+        CONNECTION.cursor().execute(f.read())
+    CONNECTION.commit()
 
 def db_query(line, fetching=True):
     global CONNECTION
@@ -23,7 +28,7 @@ def db_query(line, fetching=True):
                     return None
         except Exception as e:
             print(f"DB connection issue: {e}")
-            CONNECTION = psycopg2.connect(DATABASE_URL, sslmode="require")
+            CONNECTION = psycopg2.connect(DATABASE_URL)
             sleep(1)
 
 def clean_data(job):

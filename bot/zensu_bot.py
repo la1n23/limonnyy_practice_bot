@@ -1,5 +1,6 @@
 import logging
 import os
+import sys
 
 from telegram.ext import (CallbackQueryHandler, ChatMemberHandler,
                           CommandHandler, ConversationHandler, Filters,
@@ -7,7 +8,7 @@ from telegram.ext import (CallbackQueryHandler, ChatMemberHandler,
 
 from chats_tracking import track_chats
 from commands import stat, help
-from database import clean_data
+from database import clean_data, db_migrate
 from direct_messages import (EDIT_TEMPLATE, PARSE_START, SAVE_TEMPLATE,
                              PARSE_TYPE, PARSE_WHERE_TO_POST, PARSE_JOB_TYPE,
                              EDIT_RESPONSE_TYPE, PARSE_RESPONSE_TYPE, WRITE_RESPONSES,
@@ -39,6 +40,12 @@ logger = logging.getLogger(__name__)
 
 def main() -> None:
     """Run the bot."""
+
+    if len(sys.argv) > 1 and sys.argv[1] == "migrate":
+        db_migrate()
+        print("Migration done")
+        sys.exit()
+
     # Create the Updater and pass it your bot's token.
     updater = Updater(TELEGRAM_TOKEN)
 
