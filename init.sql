@@ -1,116 +1,328 @@
--- Create tables
+--
+-- PostgreSQL database dump
+--
 
--- Create table for plus_data
+-- Dumped from database version 13.8 (Debian 13.8-1.pgdg90+1)
+-- Dumped by pg_dump version 13.8 (Debian 13.8-1.pgdg90+1)
 
-CREATE TABLE plus_data (
-    id SERIAL PRIMARY KEY,
-    user_id INTEGER NOT NULL,
-    chat_id INTEGER NOT NULL,
-    message_id INTEGER NOT NULL,
-    plus_count INTEGER NOT NULL DEFAULT 0,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+SET statement_timeout = 0;
+SET lock_timeout = 0;
+SET idle_in_transaction_session_timeout = 0;
+SET client_encoding = 'UTF8';
+SET standard_conforming_strings = on;
+SELECT pg_catalog.set_config('search_path', '', false);
+SET check_function_bodies = false;
+SET xmloption = content;
+SET client_min_messages = warning;
+SET row_security = off;
+
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- Name: chats; Type: TABLE; Schema: public; Owner: practice_bot
+--
+
+CREATE TABLE public.chats (
+    id bigint,
+    title character varying,
+    jobs_type integer,
+    greeting character varying,
+    is_enabled boolean DEFAULT true
 );
 
--- Create indexes on user_id, chat_id, and message_id
 
-CREATE INDEX idx_plus_data_user_id ON plus_data (user_id);
-CREATE INDEX idx_plus_data_chat_id ON plus_data (chat_id);
-CREATE INDEX idx_plus_data_message_id ON plus_data (message_id);
+ALTER TABLE public.chats OWNER TO practice_bot;
 
--- Create unique constraint on user_id, chat_id, and message_id
+--
+-- Name: chats_connection; Type: TABLE; Schema: public; Owner: practice_bot
+--
 
-ALTER TABLE plus_data
-ADD CONSTRAINT uc_plus_data_user_id_chat_id_message_id UNIQUE (user_id, chat_id, message_id);
-
-
-CREATE TABLE users (
-    id BIGINT PRIMARY KEY,
-    username VARCHAR(255) NOT NULL,
-    first_name VARCHAR(255) NOT NULL,
-    is_admin BOOLEAN NOT NULL DEFAULT FALSE
-);
-INSert INTO users (id, username, first_name, is_admin) VALUES (7066491372, 'lena_iwakurenko', 'Лена', true), (307815116, 'limonnyysok', 'Корина', true);
-
-CREATE TABLE jobs_types (
-    id SERIAL PRIMARY KEY,
-    type VARCHAR(255) NOT NULL
+CREATE TABLE public.chats_connection (
+    child bigint,
+    parent bigint
 );
 
-CREATE TABLE jobs (
-    id SERIAL PRIMARY KEY,
-    type INTEGER NOT NULL REFERENCES jobs_types(id),
-    created TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    chat_id INTEGER NOT NULL,
-    message_id INTEGER NOT NULL
+
+ALTER TABLE public.chats_connection OWNER TO practice_bot;
+
+--
+-- Name: job_type_seq; Type: SEQUENCE; Schema: public; Owner: practice_bot
+--
+
+CREATE SEQUENCE public.job_type_seq
+    START WITH 9
+    INCREMENT BY 1
+    MINVALUE 9
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER TABLE public.job_type_seq OWNER TO practice_bot;
+
+--
+-- Name: jobs; Type: TABLE; Schema: public; Owner: practice_bot
+--
+
+CREATE TABLE public.jobs (
+    id integer NOT NULL,
+    type integer,
+    created timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
+    message_id bigint,
+    chat_id bigint,
+    order_number integer
 );
 
-CREATE TABLE jobs_updates (
-    id SERIAL PRIMARY KEY,
-    job_id INTEGER NOT NULL REFERENCES jobs(id),
-    user_id BIGINT NOT NULL REFERENCES users(id),
-    created TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    power INTEGER NOT NULL
+
+ALTER TABLE public.jobs OWNER TO practice_bot;
+
+--
+-- Name: jobs_id_seq; Type: SEQUENCE; Schema: public; Owner: practice_bot
+--
+
+CREATE SEQUENCE public.jobs_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER TABLE public.jobs_id_seq OWNER TO practice_bot;
+
+--
+-- Name: jobs_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: practice_bot
+--
+
+ALTER SEQUENCE public.jobs_id_seq OWNED BY public.jobs.id;
+
+
+--
+-- Name: jobs_types; Type: TABLE; Schema: public; Owner: practice_bot
+--
+
+CREATE TABLE public.jobs_types (
+    id integer NOT NULL,
+    type character varying(40)
 );
 
-CREATE TABLE stickers (
-    id SERIAL PRIMARY KEY,
-    power INTEGER NOT NULL
+INSERT INTO public.jobs_types (type) VALUES ('Медитация');
+
+ALTER TABLE public.jobs_types OWNER TO practice_bot;
+
+--
+-- Name: jobs_types_id_seq; Type: SEQUENCE; Schema: public; Owner: practice_bot
+--
+
+CREATE SEQUENCE public.jobs_types_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER TABLE public.jobs_types_id_seq OWNER TO practice_bot;
+
+--
+-- Name: jobs_types_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: practice_bot
+--
+
+ALTER SEQUENCE public.jobs_types_id_seq OWNED BY public.jobs_types.id;
+
+
+--
+-- Name: jobs_updates; Type: TABLE; Schema: public; Owner: practice_bot
+--
+
+CREATE TABLE public.jobs_updates (
+    user_id bigint,
+    job_id integer,
+    sticker_id integer,
+    created timestamp without time zone DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE post_templates (
-    id SERIAL PRIMARY KEY,
-    job_type INTEGER REFERENCES jobs_types(id),
-    photo_id VARCHAR(255),
-    caption TEXT
+
+ALTER TABLE public.jobs_updates OWNER TO practice_bot;
+
+--
+-- Name: plus_data; Type: TABLE; Schema: public; Owner: practice_bot
+--
+
+CREATE TABLE public.plus_data (
+    chat_id bigint,
+    message_id bigint,
+    created timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
+    user_id bigint
 );
 
-CREATE TABLE responses (
-    id SERIAL PRIMARY KEY,
-    job_type INTEGER NOT NULL REFERENCES jobs_types(id),
-    response_type INTEGER NOT NULL,
-    phrase TEXT NOT NULL
+
+ALTER TABLE public.plus_data OWNER TO practice_bot;
+
+--
+-- Name: post_templates; Type: TABLE; Schema: public; Owner: practice_bot
+--
+
+CREATE TABLE public.post_templates (
+    job_type integer DEFAULT nextval('public.job_type_seq'::regclass),
+    photo_id text,
+    caption text
 );
 
-CREATE TABLE chats (
-    id SERIAL PRIMARY KEY,
-    title VARCHAR(255) NOT NULL,
-    jobs_type INTEGER NOT NULL REFERENCES jobs_types(id)
+INSERT INTO public.post_templates (job_type, photo_id, caption) VALUES (1, 'None', 'Шаблон приветственного поста');
+
+
+ALTER TABLE public.post_templates OWNER TO practice_bot;
+
+--
+-- Name: response_types; Type: TABLE; Schema: public; Owner: practice_bot
+--
+
+CREATE TABLE public.response_types (
+    id integer NOT NULL,
+    type character varying(40)
 );
 
-CREATE TABLE chats_connection (
-    parent INTEGER NOT NULL REFERENCES chats(id),
-    child INTEGER NOT NULL REFERENCES chats(id),
-    PRIMARY KEY (parent, child)
+INSERT INTO public.response_types (type) VALUES ('Response type 1');
+
+
+ALTER TABLE public.response_types OWNER TO practice_bot;
+
+--
+-- Name: response_types_id_seq; Type: SEQUENCE; Schema: public; Owner: practice_bot
+--
+
+CREATE SEQUENCE public.response_types_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+ALTER TABLE public.response_types_id_seq OWNER TO practice_bot;
+
+--
+-- Name: response_types_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: practice_bot
+--
+
+ALTER SEQUENCE public.response_types_id_seq OWNED BY public.response_types.id;
+
+
+--
+-- Name: responses; Type: TABLE; Schema: public; Owner: practice_bot
+--
+
+CREATE TABLE public.responses (
+    job_type integer NOT NULL,
+    phrase text,
+    response_type integer NOT NULL
 );
 
-CREATE TABLE response_types (
-    id SERIAL PRIMARY KEY,
-    type VARCHAR(255) NOT NULL
+INSERT INTO public.responses (job_type, phrase, response_type) VALUES (1, 'Фраза 1', 1);
+
+
+ALTER TABLE public.responses OWNER TO practice_bot;
+
+--
+-- Name: stickers; Type: TABLE; Schema: public; Owner: practice_bot
+--
+
+CREATE TABLE public.stickers (
+    id integer NOT NULL,
+    text_id character varying(100),
+    power integer
 );
 
-INSERT INTO response_types (type) VALUES ('response_type_1'), ('response_type_2');
--- Create indexes
 
-CREATE INDEX idx_jobs_type ON jobs (type);
-CREATE INDEX idx_jobs_updates_job_id ON jobs_updates (job_id);
-CREATE INDEX idx_jobs_updates_user_id ON jobs_updates (user_id);
-CREATE INDEX idx_stickers_id ON stickers (id);
-CREATE INDEX idx_post_templates_job_type ON post_templates (job_type);
-CREATE INDEX idx_responses_job_type ON responses (job_type);
-CREATE INDEX idx_responses_response_type ON responses (response_type);
+ALTER TABLE public.stickers OWNER TO practice_bot;
 
--- Insert sample data
+--
+-- Name: stickers_id_seq; Type: SEQUENCE; Schema: public; Owner: practice_bot
+--
 
-INSERT INTO jobs_types (type) VALUES ('type1'), ('type2'), ('type3');
+CREATE SEQUENCE public.stickers_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
 
-INSERT INTO stickers (id, power) VALUES (1, 15), (2, 30), (3, 45);
 
-INSERT INTO responses (job_type, response_type, phrase) 
-VALUES 
-    (1, 1, 'Response 1'),
-    (1, 2, 'Response 2'),
-    (2, 1, 'Response 3'),
-    (2, 2, 'Response 4'),
-    (3, 1, 'Response 5'),
-    (3, 2, 'Response 6');
+ALTER TABLE public.stickers_id_seq OWNER TO practice_bot;
+
+--
+-- Name: stickers_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: practice_bot
+--
+
+ALTER SEQUENCE public.stickers_id_seq OWNED BY public.stickers.id;
+
+
+--
+-- Name: users; Type: TABLE; Schema: public; Owner: practice_bot
+--
+
+CREATE TABLE public.users (
+    id bigint NOT NULL,
+    username character varying(100),
+    first_name character varying(100),
+    is_admin boolean DEFAULT false
+);
+
+
+ALTER TABLE public.users OWNER TO practice_bot;
+
+--
+-- Name: jobs id; Type: DEFAULT; Schema: public; Owner: practice_bot
+--
+
+ALTER TABLE ONLY public.jobs ALTER COLUMN id SET DEFAULT nextval('public.jobs_id_seq'::regclass);
+
+
+--
+-- Name: jobs_types id; Type: DEFAULT; Schema: public; Owner: practice_bot
+--
+
+ALTER TABLE ONLY public.jobs_types ALTER COLUMN id SET DEFAULT nextval('public.jobs_types_id_seq'::regclass);
+
+
+--
+-- Name: response_types id; Type: DEFAULT; Schema: public; Owner: practice_bot
+--
+
+ALTER TABLE ONLY public.response_types ALTER COLUMN id SET DEFAULT nextval('public.response_types_id_seq'::regclass);
+
+
+--
+-- Name: stickers id; Type: DEFAULT; Schema: public; Owner: practice_bot
+--
+
+ALTER TABLE ONLY public.stickers ALTER COLUMN id SET DEFAULT nextval('public.stickers_id_seq'::regclass);
+
+
+--
+-- Name: responses responses_pk; Type: CONSTRAINT; Schema: public; Owner: practice_bot
+--
+
+ALTER TABLE ONLY public.responses
+    ADD CONSTRAINT responses_pk PRIMARY KEY (job_type, response_type);
+
+
+--
+-- Name: users users_pkey; Type: CONSTRAINT; Schema: public; Owner: practice_bot
+--
+
+ALTER TABLE ONLY public.users
+    ADD CONSTRAINT users_pkey PRIMARY KEY (id);
+
+
+--
+-- PostgreSQL database dump complete
+--
+
+INSERT INTO public.users (id, username, first_name, is_admin) VALUES (7066491372, 'lena_iwakurenko', 'Лена', true), (307815116, 'limonnyysok', 'Корина', true);

@@ -8,11 +8,12 @@ from telegram.ext import (CallbackQueryHandler, ChatMemberHandler,
 
 from chats_tracking import track_chats
 from commands import stat, help
-from database import clean_data, db_migrate
+from database import clean_data
 from direct_messages import (EDIT_TEMPLATE, PARSE_START, SAVE_TEMPLATE,
                              PARSE_TYPE, PARSE_WHERE_TO_POST, PARSE_JOB_TYPE,
                              EDIT_RESPONSE_TYPE, PARSE_RESPONSE_TYPE, WRITE_RESPONSES,
-                             cancel, edit_template, parse_start, parse_type, 
+                             ADD_STICKERS,
+                             cancel, edit_template, parse_start, parse_type, add_stickers,
                              parse_where_to_post, start, save_template, parse_job_type,
                              edit_response_type, parse_response_type, write_response)
 from inline import inline_stat
@@ -41,11 +42,6 @@ logger = logging.getLogger(__name__)
 def main() -> None:
     """Run the bot."""
 
-    if len(sys.argv) > 1 and sys.argv[1] == "migrate":
-        db_migrate()
-        print("Migration done")
-        sys.exit()
-
     # Create the Updater and pass it your bot's token.
     updater = Updater(TELEGRAM_TOKEN)
 
@@ -58,11 +54,12 @@ def main() -> None:
         entry_points=[CommandHandler("start", start)],
         states={
             PARSE_START: [
-                CallbackQueryHandler(parse_start, pattern="add_job|job_type|edit_template|responses|rebuild|end")
+                CallbackQueryHandler(parse_start, pattern="add_stickers|add_job|job_type|edit_template|responses|rebuild|end")
             ],
             PARSE_WHERE_TO_POST: [
                 CallbackQueryHandler(parse_where_to_post, pattern=r"-\d*")
             ],
+            ADD_STICKERS: [MessageHandler(Filters.all, add_stickers)],
             PARSE_TYPE: [CallbackQueryHandler(parse_type, pattern=r"\d*")],
             EDIT_TEMPLATE: [CallbackQueryHandler(edit_template, pattern=r"\d*")],
             SAVE_TEMPLATE: [MessageHandler(Filters.all, save_template)],

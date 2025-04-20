@@ -12,8 +12,8 @@ COPY .env .env
 COPY ./main.sh ./main.sh
 COPY ./init.sql ./init.sql
 
-ENV DATABASE_URL="postgresql://postgres:postgres@postgres:5432/postgres"
-ENV TELEGRAM_TOKENdoc=$TELEGRAM_TOKEN
+ENV DATABASE_URL=$DATABASE_URL
+ENV TELEGRAM_TOKEN=$TELEGRAM_TOKEN
 
 ENTRYPOINT ["./main.sh"]
 

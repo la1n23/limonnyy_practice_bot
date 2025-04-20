@@ -22,8 +22,9 @@ from responses import Responses
     EDIT_RESPONSE_TYPE,
     PARSE_RESPONSE_TYPE,
     WRITE_RESPONSES,
-    PARSE_JOB_TYPE
-) = range(9)
+    PARSE_JOB_TYPE,
+    ADD_STICKERS
+) = range(10)
 
 logger = logging.getLogger(__name__)
 
@@ -57,8 +58,9 @@ def start(update: Update, context: CallbackContext) -> int:
     if update.effective_user.id in admins:
         reply_keyboard = [
             [InlineKeyboardButton("Добавить пятидневку в новый чат", callback_data="add_job")],
+#            [InlineKeyboardButton("Добавить стикеры", callback_data="add_stickers")],
             [InlineKeyboardButton("Добавить тип пятидневки", callback_data="add_job_type")],
-            [InlineKeyboardButton("Изменить шаблон", callback_data="edit_template")],
+            [InlineKeyboardButton("Изменить шаблон приветственного поста", callback_data="edit_template")],
             [InlineKeyboardButton("Добавить реплики бота", callback_data="responses")],
             [InlineKeyboardButton("Обновить посты", callback_data="rebuild")],
             [InlineKeyboardButton("Пойти нахуй", callback_data="end")]
@@ -76,19 +78,31 @@ def start(update: Update, context: CallbackContext) -> int:
 
 
 def parse_start(update: Update, context: CallbackContext) -> int:
+    logger.info(f"@{update.effective_user.username}, {update.effective_user.first_name} parse_start")
     query = update.callback_query
     if query.data == "add_job":
 
         keyboard = get_reply_keyboard(f"select id, title from chats")
         reply_markup = InlineKeyboardMarkup(keyboard)
 
+        text="Куда запостить?"
+        if len(keyboard) == 0:
+            text = "Нет активных чатов. Добавь бота в чат и сделай его админом"
+
         context.bot.edit_message_text(
-            text="Куда запостить?",
+            text=text,
             reply_markup=reply_markup,
             chat_id=query.message.chat_id,
             message_id=query.message.message_id,
         )
         return PARSE_WHERE_TO_POST
+    if query.data == "add_stickers":
+        context.bot.edit_message_text(
+            text="Отправь любой стикер из нужного пака (стикеры должны идти по порядку 15, 30, 60, 120, 240)",
+            chat_id=query.message.chat_id,
+            message_id=query.message.message_id
+        )
+        return ADD_STICKERS
     if query.data in ("edit_template", "responses"):
         keyboard = get_reply_keyboard(f"select id, type from jobs_types")
         reply_markup = InlineKeyboardMarkup(keyboard)
@@ -196,13 +210,38 @@ def cancel(update: Update, context: CallbackContext) -> int:
     return ConversationHandler.END
 
 
+def add_stickers(update: Update, context: CallbackContext) -> int:
+    logger.info(
+        f"@{update.effective_user.username}, {update.effective_user.first_name} add_stickers"
+    )
+    set_name = update.message.sticker.set_name
+    sticker_set = context.bot.get_sticker_set(set_name)
+    all_stickers = [sticker.file_id for sticker in sticker_set.stickers]
+    all_stickers = list(map(lambda x: x + (set_name,), zip(all_stickers, [15, 30, 60, 120, 240])))
+    try:
+        for sticker in all_stickers:
+            db_query(f"insert into stickers (file_id, power, set_name) values ({sticker[0]}, '{sticker[1]}', {sticker[2]})", False)
+    except:
+        context.bot.send_message(update.effective_chat.id, 'Похоже этот пак уже добавлен')
+
+    return ConversationHandler.END
+
 def edit_template(update: Update, context: CallbackContext) -> int:
     query = update.callback_query
     context.user_data["chosen_type"] = query.data
-    photo_id, caption = db_query(
-        f'select photo_id, caption from post_templates where job_type = {query.data}',
-        True,
-    )[0]
+    
+    logger.info(
+        f"@{update.effective_user.username}, {update.effective_user.first_name} edit_template, job_type={query.data}"
+    )
+
+    photo_id, caption = 'None', 'No template'
+    try:
+        photo_id, caption = db_query(
+            f'select photo_id, caption from post_templates where job_type = {query.data}',
+            True,
+        )[0]
+    except:
+        pass
     if photo_id == "None":
         context.bot.send_message(update.effective_chat.id, caption)
     else:
@@ -212,6 +251,7 @@ def edit_template(update: Update, context: CallbackContext) -> int:
 
 
 def save_template(update: Update, context: CallbackContext) -> int:
+    logger.info(f"@{update.effective_user.username}, {update.effective_user.first_name} save_template job_type={context.user_data['chosen_type']}")
     photo_id, caption = db_query(
         f'select photo_id, caption from post_templates where job_type = {context.user_data["chosen_type"]}',
         True,
