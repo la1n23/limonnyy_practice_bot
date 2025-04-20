@@ -58,9 +58,9 @@ def start(update: Update, context: CallbackContext) -> int:
     if update.effective_user.id in admins:
         reply_keyboard = [
             [InlineKeyboardButton("Добавить пятидневку в новый чат", callback_data="add_job")],
-#            [InlineKeyboardButton("Добавить стикеры", callback_data="add_stickers")],
+            [InlineKeyboardButton("Добавить стикеры", callback_data="add_stickers")],
             [InlineKeyboardButton("Добавить тип пятидневки", callback_data="add_job_type")],
-            [InlineKeyboardButton("Изменить шаблон приветственного поста", callback_data="edit_template")],
+            [InlineKeyboardButton("Изменить шаблон закрепа", callback_data="edit_template")],
             [InlineKeyboardButton("Добавить реплики бота", callback_data="responses")],
             [InlineKeyboardButton("Обновить посты", callback_data="rebuild")],
             [InlineKeyboardButton("Пойти нахуй", callback_data="end")]
@@ -213,14 +213,19 @@ def cancel(update: Update, context: CallbackContext) -> int:
 def add_stickers(update: Update, context: CallbackContext) -> int:
     logger.info(
         f"@{update.effective_user.username}, {update.effective_user.first_name} add_stickers"
-    )
+    )    
     set_name = update.message.sticker.set_name
+    
+    text = f"Пока не работает, всё вручную. set_name: {set_name}, file_unique_id: {update.message.sticker.file_unique_id}"
+    context.bot.send_message(update.effective_chat.id, text)
+    return ConversationHandler.END
+
     sticker_set = context.bot.get_sticker_set(set_name)
     all_stickers = [sticker.file_id for sticker in sticker_set.stickers]
     all_stickers = list(map(lambda x: x + (set_name,), zip(all_stickers, [15, 30, 60, 120, 240])))
     try:
         for sticker in all_stickers:
-            db_query(f"insert into stickers (file_id, power, set_name) values ({sticker[0]}, '{sticker[1]}', {sticker[2]})", False)
+            db_query(f"insert into stickers (text_id, power, set_name) values ({sticker[0]}, '{sticker[1]}', {sticker[2]})", False)
     except:
         context.bot.send_message(update.effective_chat.id, 'Похоже этот пак уже добавлен')
 

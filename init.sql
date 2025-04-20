@@ -32,6 +32,7 @@ CREATE TABLE public.chats (
     is_enabled boolean DEFAULT true
 );
 
+INSERT INTO public.chats (id, title, jobs_type, greeting, is_enabled) VALUES (-1002552431918, 'Тест лимонная практика чат', 1, 'привет', true);
 
 ALTER TABLE public.chats OWNER TO practice_bot;
 
@@ -108,7 +109,7 @@ CREATE TABLE public.jobs_types (
     type character varying(40)
 );
 
-INSERT INTO public.jobs_types (type) VALUES ('Медитация');
+INSERT INTO public.jobs_types (id, type) VALUES (1, 'Медитация');
 
 ALTER TABLE public.jobs_types OWNER TO practice_bot;
 
@@ -172,7 +173,7 @@ CREATE TABLE public.post_templates (
     caption text
 );
 
-INSERT INTO public.post_templates (job_type, photo_id, caption) VALUES (1, 'None', 'Шаблон приветственного поста');
+INSERT INTO public.post_templates (job_type, photo_id, caption) VALUES (1, 'None', 'Шаблон закрепа');
 
 
 ALTER TABLE public.post_templates OWNER TO practice_bot;
@@ -186,7 +187,11 @@ CREATE TABLE public.response_types (
     type character varying(40)
 );
 
-INSERT INTO public.response_types (type) VALUES ('Response type 1');
+INSERT INTO public.response_types (id, type) VALUES (1, '15 минут добавлено');
+INSERT INTO public.response_types (id, type) VALUES (2, '30 минут добавлено');
+INSERT INTO public.response_types (id, type) VALUES (3, '60 минут добавлено');
+INSERT INTO public.response_types (id, type) VALUES (4, '120 минут добавлено');
+INSERT INTO public.response_types (id, type) VALUES (5, '240 минут добавлено');
 
 
 ALTER TABLE public.response_types OWNER TO practice_bot;
@@ -235,9 +240,16 @@ ALTER TABLE public.responses OWNER TO practice_bot;
 CREATE TABLE public.stickers (
     id integer NOT NULL,
     text_id character varying(100),
-    power integer
+    power integer,
+    set_name character varying(100)
 );
 
+
+INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (1, 'AgADzBAAAiqCMEo', 15, 'minimaal_zensu');
+INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (2, 'AgADjw8AAgNTMEo', 30, 'minimaal_zensu');
+INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (3, 'AgADlhsAAmQUKUo', 60, 'minimaal_zensu');
+INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (4, 'AgADyhQAAqFjMEo', 120, 'minimaal_zensu');
+INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (5, 'AgADUg8AAnesMUo', 240, 'minimaal_zensu');
 
 ALTER TABLE public.stickers OWNER TO practice_bot;
 

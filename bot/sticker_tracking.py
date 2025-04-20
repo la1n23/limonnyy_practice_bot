@@ -5,8 +5,11 @@ from database import db_query
 from post_updater import PostUpdater
 from telegram import ParseMode
 
+import logging
+logger = logging.getLogger(__name__)
 
 def stickers(update, context):
+    logger.info(f"Sticker update")
     upd = PostUpdater(update)
     # Writing update to table if job_id and sticker_id is correct
     if upd.job_id and upd.sticker_id:
@@ -32,6 +35,7 @@ def stickers(update, context):
             )
             return
 
+        logger.info(f"user_id {upd.user_id} job_id {upd.job_id} sticker_id {upd.sticker_id} update_users")
         # Creating new users if they do not exist or updating old users
         update_users(upd)
         # Inserting new job_update

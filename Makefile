@@ -4,6 +4,7 @@ init:
 	docker compose up bot -d
 	sleep 5
 	docker compose exec postgres psql -U practice_bot -d postgres -f ./init.sql
-dbr:
+reset:
 	docker compose down
-	docker volume rm limonnyy_practice_bot_pgdata
+	docker volume rm limonnyy_practice_bot_pgdata | true
+reinit: reset init
