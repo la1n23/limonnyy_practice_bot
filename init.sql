@@ -25,12 +25,12 @@ ADD CONSTRAINT uc_plus_data_user_id_chat_id_message_id UNIQUE (user_id, chat_id,
 
 
 CREATE TABLE users (
-    id VARCHAR(255) PRIMARY KEY,
+    id BIGINT PRIMARY KEY,
     username VARCHAR(255) NOT NULL,
     first_name VARCHAR(255) NOT NULL,
     is_admin BOOLEAN NOT NULL DEFAULT FALSE
 );
-INSert INTO users (id, username, first_name, is_admin) VALUES ('7066491372', 'lena_iwakurenko', 'Лена', true), ('307815116', 'limonnyysok', 'Корина', true);
+INSert INTO users (id, username, first_name, is_admin) VALUES (7066491372, 'lena_iwakurenko', 'Лена', true), (307815116, 'limonnyysok', 'Корина', true);
 
 CREATE TABLE jobs_types (
     id SERIAL PRIMARY KEY,
@@ -48,7 +48,7 @@ CREATE TABLE jobs (
 CREATE TABLE jobs_updates (
     id SERIAL PRIMARY KEY,
     job_id INTEGER NOT NULL REFERENCES jobs(id),
-    user_id VARCHAR(255) NOT NULL REFERENCES users(id),
+    user_id BIGINT NOT NULL REFERENCES users(id),
     created TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     power INTEGER NOT NULL
 );
@@ -60,7 +60,7 @@ CREATE TABLE stickers (
 
 CREATE TABLE post_templates (
     id SERIAL PRIMARY KEY,
-    job_type INTEGER NOT NULL REFERENCES jobs_types(id),
+    job_type INTEGER REFERENCES jobs_types(id),
     photo_id VARCHAR(255),
     caption TEXT
 );
@@ -74,6 +74,7 @@ CREATE TABLE responses (
 
 CREATE TABLE chats (
     id SERIAL PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
     jobs_type INTEGER NOT NULL REFERENCES jobs_types(id)
 );
 
@@ -104,13 +105,6 @@ CREATE INDEX idx_responses_response_type ON responses (response_type);
 INSERT INTO jobs_types (type) VALUES ('type1'), ('type2'), ('type3');
 
 INSERT INTO stickers (id, power) VALUES (1, 15), (2, 30), (3, 45);
-
-INSERT INTO post_templates (job_type, photo_id, caption) 
-VALUES 
-    (1, 'photo1', 'Caption 1'),
-    (2, 'photo2', 'Caption 2'),
-    (3, 'photo3', 'Caption 3');
-
 
 INSERT INTO responses (job_type, response_type, phrase) 
 VALUES 

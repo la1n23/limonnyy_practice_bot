@@ -9,11 +9,17 @@ services:
     ports:
       - 5432:5432
     volumes:
-      - ./pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/init.sql
   bot:
     build: .
-    restart: always
+    #restart: always
     env_file:
       - .env
     ports:
       - 8080:8080
+    volumes:
+      - ./:/app
+volumes:
+    pgdata:
+        external: false      
