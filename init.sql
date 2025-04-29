@@ -109,7 +109,7 @@ CREATE TABLE public.jobs_types (
     type character varying(40)
 );
 
-INSERT INTO public.jobs_types (id, type) VALUES (1, 'Медитация');
+INSERT INTO public.jobs_types (id, type) VALUES (1, 'Йога');
 
 ALTER TABLE public.jobs_types OWNER TO practice_bot;
 
@@ -173,7 +173,7 @@ CREATE TABLE public.post_templates (
     caption text
 );
 
-INSERT INTO public.post_templates (job_type, photo_id, caption) VALUES (1, 'None', 'Шаблон закрепа');
+INSERT INTO public.post_templates (job_type, photo_id, caption) VALUES (1, 'None', 'Ты молодец!');
 
 
 ALTER TABLE public.post_templates OWNER TO practice_bot;
@@ -187,11 +187,11 @@ CREATE TABLE public.response_types (
     type character varying(40)
 );
 
-INSERT INTO public.response_types (id, type) VALUES (1, '15 минут добавлено');
-INSERT INTO public.response_types (id, type) VALUES (2, '30 минут добавлено');
-INSERT INTO public.response_types (id, type) VALUES (3, '60 минут добавлено');
-INSERT INTO public.response_types (id, type) VALUES (4, '120 минут добавлено');
-INSERT INTO public.response_types (id, type) VALUES (5, '240 минут добавлено');
+INSERT INTO public.response_types (id, type) VALUES (1, 'Тип 1');
+INSERT INTO public.response_types (id, type) VALUES (2, 'Тип 2');
+INSERT INTO public.response_types (id, type) VALUES (3, 'Тип 3');
+INSERT INTO public.response_types (id, type) VALUES (4, 'Тип 4');
+INSERT INTO public.response_types (id, type) VALUES (5, 'Тип 5');
 
 
 ALTER TABLE public.response_types OWNER TO practice_bot;
@@ -228,7 +228,7 @@ CREATE TABLE public.responses (
     response_type integer NOT NULL
 );
 
-INSERT INTO public.responses (job_type, phrase, response_type) VALUES (1, 'Фраза 1', 1);
+INSERT INTO public.responses (job_type, phrase, response_type) VALUES (1, 'Так держать!', 1);
 
 
 ALTER TABLE public.responses OWNER TO practice_bot;
