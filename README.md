@@ -5,10 +5,18 @@
 TELEGRAM_TOKEN=
 ```
 
+# First Run
+```
+make init
+```
+
+# Clean DB
+Will WIPE all data!
+```
+make reset
+```
+
 # Run
 ```
-docker compose build
-docker compose up postgres -d
-docker compose run bot migrate
-docker compoes up postgres
+docker compose up bot postgres -d
 ```
