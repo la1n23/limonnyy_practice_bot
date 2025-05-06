@@ -1,6 +1,8 @@
 services:
   postgres:
-    image: postgres
+    build:
+      context: .
+      dockerfile: postgres.Dockerfile
     restart: always
     environment:
       POSTGRES_USER: practice_bot

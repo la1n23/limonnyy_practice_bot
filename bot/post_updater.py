@@ -20,7 +20,7 @@ class PostUpdater:
            If update is given as Update then parsing wrapper Update class for entities
         """
         self.job_id = None
-        logger.info('PostUpdater init', update)
+        #logger.info('PostUpdater init', update)
         if isinstance(update, tuple):
             self.on_demand = True
             (self.job_id, self.job_type, self.start_date, self.job_message_id,
