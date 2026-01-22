@@ -98,7 +98,7 @@ def parse_start(update: Update, context: CallbackContext) -> int:
         return PARSE_WHERE_TO_POST
     if query.data == "add_stickers":
         context.bot.edit_message_text(
-            text="Отправь любой стикер из нужного пака (стикеры должны идти по порядку 15, 30, 60, 120, 240)",
+            text="Отправь любой стикер из нужного пака (стикеры должны идти по порядку 1, 5, 15, 30, 60, 120, 240)",
             chat_id=query.message.chat_id,
             message_id=query.message.message_id
         )
@@ -222,7 +222,7 @@ def add_stickers(update: Update, context: CallbackContext) -> int:
 
     sticker_set = context.bot.get_sticker_set(set_name)
     all_stickers = [sticker.file_id for sticker in sticker_set.stickers]
-    all_stickers = list(map(lambda x: x + (set_name,), zip(all_stickers, [15, 30, 60, 120, 240])))
+    all_stickers = list(map(lambda x: x + (set_name,), zip(all_stickers, [1, 5, 15, 30, 60, 120, 240])))
     try:
         for sticker in all_stickers:
             db_query(f"insert into stickers (text_id, power, set_name) values ({sticker[0]}, '{sticker[1]}', {sticker[2]})", False)
