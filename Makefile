@@ -14,3 +14,5 @@ migrate:
 	docker compose exec postgres psql -U practice_bot -d postgres -f ./migrations/replace_stickerset.sql
 dump:
 	docker compose exec postgres pg_dump -U practice_bot -d postgres > dump_$(shell date +%Y%m%d_%H%M%S).sql
+restore:
+	docker compose exec -T postgres psql -U practice_bot -d postgres < $(FILE)
