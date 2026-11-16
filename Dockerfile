@@ -4,7 +4,13 @@ WORKDIR /app
 
 COPY requirements.txt requirements.txt
 
-RUN apk update && apk add libpq-dev build-base libpq
+RUN apk update && apk add libpq-dev build-base libpq musl-locales musl-locales-lang
+
+# Russian UTF-8 locale. Timezone stays UTC: scheduling logic relies on it.
+ENV LANG=ru_RU.UTF-8 \
+    LANGUAGE=ru_RU:ru \
+    LC_ALL=ru_RU.UTF-8 \
+    MUSL_LOCPATH=/usr/share/i18n/locales/musl
 RUN pip install -r requirements.txt 
 
 COPY ./bot ./bot

@@ -52,17 +52,16 @@ def handle_comment(update: Update, context: CallbackContext) -> None:
         return
 
     chat_id = message.chat_id
+    # The user must reply to their own check-in sticker (not to the bot's prompt).
     rows = db_query(
-        f"select user_id, job_id, day, sticker_id, sticker_message_id from comment_prompts "
-        f"where chat_id = {chat_id} and message_id = {reply.message_id}"
+        f"select message_id, user_id, job_id, day, sticker_id, sticker_message_id from comment_prompts "
+        f"where chat_id = {chat_id} and sticker_message_id = {reply.message_id}"
     )
     if not rows:
         return
 
-    user_id, job_id, day, sticker_id, sticker_message_id = rows[0]
+    prompt_message_id, user_id, job_id, day, sticker_id, sticker_message_id = rows[0]
     if update.effective_user.id != user_id:
-        return
-    if sticker_message_id is None:
         return
 
     day = int(day)
@@ -74,12 +73,12 @@ def handle_comment(update: Update, context: CallbackContext) -> None:
         False,
     )
     db_query(
-        f"delete from comment_prompts where chat_id = {chat_id} and message_id = {reply.message_id}",
+        f"delete from comment_prompts where chat_id = {chat_id} and message_id = {prompt_message_id}",
         False,
     )
 
     try:
-        context.bot.delete_message(chat_id=chat_id, message_id=reply.message_id)
+        context.bot.delete_message(chat_id=chat_id, message_id=prompt_message_id)
     except Exception as e:
         logger.info(f"Failed to delete prompt message: {e}")
 

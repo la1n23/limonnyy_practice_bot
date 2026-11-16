@@ -16,3 +16,7 @@ dump:
 	docker compose exec postgres pg_dump -U practice_bot -d postgres > dump_$(shell date +%Y%m%d_%H%M%S).sql
 restore:
 	docker compose exec -T postgres psql -U practice_bot -d postgres < $(FILE)
+rebuild:
+	docker compose up bot -d --build
+restart:
+	docker compose restart bot

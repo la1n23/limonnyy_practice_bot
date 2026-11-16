@@ -105,7 +105,7 @@ def main() -> None:
     mention_handler = MessageHandler(BotMentionFilter(me.username, me.id), mention_help)
     dispatcher.add_handler(mention_handler)
 
-    # Save a practice comment when a user replies to the bot's prompt
+    # Save a practice comment when a user replies to their own check-in sticker
     comment_handler = MessageHandler(Filters.text & Filters.reply, handle_comment)
     dispatcher.add_handler(comment_handler)
 
