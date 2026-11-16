@@ -7,15 +7,17 @@ from telegram.ext import (CallbackQueryHandler, ChatMemberHandler,
                           MessageHandler, Updater, InlineQueryHandler)
 
 from chats_tracking import track_chats
-from commands import stat, help
+from commands import stat, stats, help, mention_help, BotMentionFilter
+from comments import handle_comment
 from database import clean_data
 from direct_messages import (EDIT_TEMPLATE, PARSE_START, SAVE_TEMPLATE,
                              PARSE_TYPE, PARSE_WHERE_TO_POST, PARSE_JOB_TYPE,
                              EDIT_RESPONSE_TYPE, PARSE_RESPONSE_TYPE, WRITE_RESPONSES,
-                             ADD_STICKERS,
+                             ADD_STICKERS, EDIT_REMINDER, SAVE_REMINDER, SAVE_REMINDER_MESSAGE,
                              cancel, edit_template, parse_start, parse_type, add_stickers,
                              parse_where_to_post, start, save_template, parse_job_type,
-                             edit_response_type, parse_response_type, write_response)
+                             edit_response_type, parse_response_type, write_response,
+                             edit_reminder_menu, save_reminder, save_reminder_message)
 from inline import inline_stat
 from plus_tracking import plus
 from post_scheduler import create_post_sc
@@ -54,7 +56,7 @@ def main() -> None:
         entry_points=[CommandHandler("start", start)],
         states={
             PARSE_START: [
-                CallbackQueryHandler(parse_start, pattern="add_stickers|add_job|job_type|edit_template|responses|rebuild|end")
+                CallbackQueryHandler(parse_start, pattern="add_stickers|add_job|job_type|edit_template|responses|rebuild|end|edit_reminder")
             ],
             PARSE_WHERE_TO_POST: [
                 CallbackQueryHandler(parse_where_to_post, pattern=r"-\d*")
@@ -65,8 +67,11 @@ def main() -> None:
             SAVE_TEMPLATE: [MessageHandler(Filters.all, save_template)],
             EDIT_RESPONSE_TYPE: [CallbackQueryHandler(edit_response_type, pattern=r"\d*")],
             PARSE_RESPONSE_TYPE: [CallbackQueryHandler(parse_response_type, pattern=r"\d*")],
-            WRITE_RESPONSES: [MessageHandler(Filters.document.txt, write_response)],
-            PARSE_JOB_TYPE: [MessageHandler(Filters.text, parse_job_type)]
+            WRITE_RESPONSES: [MessageHandler(Filters.text, write_response)],
+            PARSE_JOB_TYPE: [MessageHandler(Filters.text, parse_job_type)],
+            EDIT_REMINDER: [CallbackQueryHandler(edit_reminder_menu, pattern="reminder_set|reminder_remove|reminder_edit_text")],
+            SAVE_REMINDER: [MessageHandler(Filters.photo, save_reminder)],
+            SAVE_REMINDER_MESSAGE: [MessageHandler(Filters.text, save_reminder_message)]
         },
         fallbacks=[CommandHandler("cancel", cancel)],
     )
@@ -89,8 +94,20 @@ def main() -> None:
     stat_handler = CommandHandler("stat", stat)
     dispatcher.add_handler(stat_handler)
 
+    stats_handler = CommandHandler("stats", stats)
+    dispatcher.add_handler(stats_handler)
+
     help_handler = CommandHandler("help", help)
     dispatcher.add_handler(help_handler)
+
+    # Reply with the help message when the bot is mentioned via @username
+    me = updater.bot.get_me()
+    mention_handler = MessageHandler(BotMentionFilter(me.username, me.id), mention_help)
+    dispatcher.add_handler(mention_handler)
+
+    # Save a practice comment when a user replies to the bot's prompt
+    comment_handler = MessageHandler(Filters.text & Filters.reply, handle_comment)
+    dispatcher.add_handler(comment_handler)
 
     # Handle members joining chats.
     dispatcher.add_handler(ChatMemberHandler(greet_chat_members, ChatMemberHandler.CHAT_MEMBER))

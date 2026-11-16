@@ -38,6 +38,20 @@ class Responses:
             return ""
 
     @classmethod
+    def get_random(cls, job_type: int, response_types) -> str:
+        #Picks a single random phrase across several response types
+        phrases = []
+        for response_type in response_types:
+            try:
+                text = cls.responses[(job_type, response_type)]
+            except KeyError:
+                continue
+            phrases.extend(x.strip() for x in text.split("\n") if x.strip())
+        if not phrases:
+            return ''
+        return random.choice(phrases)
+
+    @classmethod
     def update(cls, job_type: int, response_type: int, text: str) -> None:
         #Runs after insertion of new responses to database
         cls.responses[(job_type, response_type)] = text

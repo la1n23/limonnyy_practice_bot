@@ -6,9 +6,10 @@ from telegram.ext import CallbackContext
 from telegram.error import BadRequest
 
 from bot_functions import bot_message_to_chat, fill_template, minutes_to_hours, get_user_levels
-from constants import EM_TRUE, EM_FAIL, EM_FALSE, EM_WEEKEND, JOB_DAYS_DURATION, USERS, TRUNCATE_LENGTH, DROWN_AFTER
+from constants import EM_TRUE, EM_FAIL, EM_FALSE, EM_WEEKEND, JOB_DAYS_DURATION, USERS, TRUNCATE_LENGTH, DROWN_AFTER, COMMENT_INVITE
 from database import db_query, get_effective_job
 from responses import Responses
+from comments import record_prompt
 from telegram import InputMediaPhoto
 
 logger = logging.getLogger(__name__)
@@ -65,7 +66,7 @@ class PostUpdater:
                             from jobs left join jobs_updates 
                             on jobs.id=jobs_updates.job_id and user_id={self.user_id} and date_part('day', jobs_updates.created - jobs.created) = least(4, DATE_PART('day', now()-jobs.created) - 1)
                             left join stickers on stickers.text_id = '{message['sticker']['file_unique_id']}'
-                            where message_id = {self.job_message_id} and chat_id = {self.job_chat_id} and DATE_PART('day', now()-jobs.created) < {JOB_DAYS_DURATION}
+                            where jobs.message_id = {self.job_message_id} and jobs.chat_id = {self.job_chat_id} and DATE_PART('day', now()-jobs.created) < {JOB_DAYS_DURATION}
                         group by jobs.id, jobs.created, DATE_PART('day', now()-jobs.created), type, order_number , stickers.id, power
                 """
                 )[0]
@@ -112,17 +113,26 @@ class PostUpdater:
                     f"Edited job with id {self.job_id} after posted sticker id {self.sticker_id} by @{self.username} with firstname {self.user_firstname}"
                 )
 
-                if work_today == self.sticker_power:
-                    r_1 = Responses.get(self.job_type, 1)
-                    r_2 = Responses.get(self.job_type, 2)
-                    line = '' if r_1 == '' else '\n\n'
+                response = Responses.get_random(self.job_type, (1, 2))
+                if int(self.cur_day) >= 5:
+                    text = f"За выходной добавлено {minutes_to_hours(work_today)}!"
+                    if response:
+                        text += f"\n\n{response}"
+                elif work_today == self.sticker_power:
                     text = f"День {int(self.cur_day+1)}/5 выполнен!"
-                    text += f"\n\n{r_1 + line + r_2}"
+                    if response:
+                        text += f"\n\n{response}"
                 else:
                     text = f"За сегодня добавлено {minutes_to_hours(work_today)}!"
 
-                bot_message_to_chat(
-                    context, self.chat_id_user_reply, text, 60, self.message_id_user_reply, ParseMode.HTML
+                text += f"\n\n{COMMENT_INVITE}"
+                posted_message = bot_message_to_chat(
+                    context, self.chat_id_user_reply, text, 0, self.message_id_user_reply, ParseMode.HTML
+                )
+                record_prompt(
+                    self.chat_id_user_reply, posted_message.message_id,
+                    self.user_id, self.job_id, int(self.cur_day),
+                    self.sticker_id, self.message_id_user_reply,
                 )
             else:
                 logger.info(f"Edited job with id {self.job_id} after ON DEMAND update")

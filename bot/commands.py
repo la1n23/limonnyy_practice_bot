@@ -1,20 +1,64 @@
 """Commands which are publicly accessible through /command"""
 import logging
+from html import escape
 
-from telegram import ParseMode, Update
+from telegram import MessageEntity, ParseMode, Update
 from telegram.ext import CallbackContext
+from telegram.ext.filters import MessageFilter
 
 from bot_functions import minutes_to_hours
+from constants import TRUNCATE_LENGTH
 from database import db_query
 from telegraph_posting import TelegraphPost
 
 logger = logging.getLogger(__name__)
 
+HELP_TEXT = ("Отмечайся каждый день <a href = 'https://t.me/addstickers/spfa4702229b7bf890be31e5f5e42a502b_by_stckrRobot'>стикером</a>. "
+             "За день можно отмечаться несколько раз, время суммируется. "
+             "Участие в пятидневке в выходные дни по желанию, однако время тоже засчитывается.\n\n"
+             "После отметки ответь комментарием на сообщение бота — команда /stat покажет все комментарии к каждой отметке.")
+
+COMMANDS_TEXT = (
+    "<b>Доступные команды:</b>\n"
+    "<code>/help</code> — эта справка\n"
+    "<code>/stat</code> — моя статистика\n"
+    "<code>/stats</code> — статистика всех участников\n"
+    "<code>/start</code> — меню (для админов)"
+)
+
+
+class BotMentionFilter(MessageFilter):
+    """Matches messages that mention the bot by @username or by a linked mention."""
+    name = "filters.bot_mention"
+
+    def __init__(self, bot_username: str, bot_id: int):
+        self.bot_username = bot_username
+        self.bot_id = bot_id
+
+    def filter(self, message) -> bool:
+        for entity in message.entities or []:
+            if entity.type == MessageEntity.MENTION:
+                if message.parse_entity(entity) == f"@{self.bot_username}":
+                    return True
+            elif entity.type == MessageEntity.TEXT_MENTION:
+                if entity.user is not None and entity.user.id == self.bot_id:
+                    return True
+        return False
+
+
 def help(update: Update, context: CallbackContext) -> int:
     context.bot.send_message(chat_id = update.effective_message.chat_id,
-                            text = "Отмечайся каждый день <a href = 'https://t.me/addstickers/minimaal_zensu'>стикером</a>. За день можно отмечаться несколько раз, время суммируется. Участие в пятидневке в выходные дни по желанию, однако время тоже засчитывается.",
+                            text = HELP_TEXT,
                             parse_mode = ParseMode.HTML,
                             disable_web_page_preview = True)
+
+
+def mention_help(update: Update, context: CallbackContext) -> int:
+    context.bot.send_message(chat_id = update.effective_message.chat_id,
+                            text = f"{HELP_TEXT}\n\n{COMMANDS_TEXT}",
+                            parse_mode = ParseMode.HTML,
+                            disable_web_page_preview = True)
+    logger.info(f"Sent help after mention in chat id {update.effective_message.chat_id}")
 
 def stat(update: Update, context: CallbackContext) -> int:
     context.bot.send_message(chat_id = update.effective_message.chat_id, 
@@ -81,6 +125,23 @@ def get_stat(update: Update) -> str:
         ORDER BY types_id
     """)
     
+    checkins = db_query(f"""
+        SELECT
+            jobs_types."type",
+            DATE_PART('day', jobs_updates.created - jobs.created) AS day,
+            COALESCE(stickers.power, 0) AS power,
+            jobs_comments.text AS comment_text
+        FROM jobs_updates
+        JOIN jobs ON jobs.id = jobs_updates.job_id
+        JOIN jobs_types ON jobs_types.id = jobs.type
+        LEFT JOIN stickers ON stickers.id = jobs_updates.sticker_id
+        LEFT JOIN jobs_comments ON jobs_comments.chat_id = jobs_updates.chat_id
+            AND jobs_comments.sticker_message_id = jobs_updates.message_id
+        WHERE jobs_updates.user_id = {user_id}
+            AND jobs.type != 0
+        ORDER BY jobs.created DESC, jobs_updates.created DESC
+    """)
+
     text = f'<b>Статистика пятидневок {user_name}</b><br>'
     text += f"<pre> ‎ ‎ ‎ ‎ ‎  ‎Тип ‎ ‎ ‎ ‎ ‎ ‎Закончено ‎‏‏‎ ‎Время<br>"
     for i, (type, ended, started, summ) in enumerate(query):
@@ -95,7 +156,124 @@ def get_stat(update: Update) -> str:
         text += f"""{type}{margin1}{2*EMPTY_SYMBOL}{ended}/{started}{margin2}{minutes_to_hours(summ, 1)}<br>"""
 
     text += "</pre>"
+
+    if checkins:
+        text += "<br><br><b>Отметки и комментарии:</b><br>"
+        for type_name, day, power, comment_text in checkins:
+            label = f"День {int(day) + 1}/5" if int(day) <= 4 else "Выходной"
+            line = f"{type_name} · {label} · {int(power)} мин"
+            if comment_text:
+                line += f" — {escape(comment_text)}"
+            text += f"{line}<br>"
+
     link = TelegraphPost.post_to_telegraph(text)
 
     text = f'''Твоя статистика готова, <a href="tg://user?id={user_id}">{user_name}</a>\n\n{link}'''
     return text
+
+
+def stats(update: Update, context: CallbackContext) -> int:
+    context.bot.send_message(
+        chat_id=update.effective_message.chat_id,
+        text=get_stats(),
+        parse_mode=ParseMode.HTML,
+        disable_web_page_preview=True,
+    )
+    logger.info(f"Generated overall statistics in chat id {update.effective_message.chat_id}")
+
+
+def get_stats() -> str:
+    """Generate a leaderboard of every participant's lifetime statistics,
+    grouped by job type, and post it to telegra.ph for alignment.
+
+    Returns:
+        str: text of message with the telegra.ph link
+    """
+    EMPTY_SYMBOL = ' ‎'
+    NAME_W = 15
+    TIME_W = 7
+    PARTICIPATED_W = 8
+    COMPLETED_W = 10
+    WEEKEND_W = 8
+
+    def pad(value, width):
+        value = str(value)
+        if len(value) >= width:
+            return value
+        return value + (width - len(value)) * EMPTY_SYMBOL
+
+    query = db_query(f"""
+        SELECT
+            jobs_types."type",
+            t.user_id,
+            COALESCE(users.first_name, 'Без имени') AS first_name,
+            SUM(t.total)::INTEGER AS total_time,
+            COUNT(*)::INTEGER AS participated,
+            SUM(CASE WHEN t.d0 > 0 AND t.d1 > 0 AND t.d2 > 0 AND t.d3 > 0 AND t.d4 > 0
+                     THEN 1 ELSE 0 END)::INTEGER AS completed,
+            SUM(t.weekend)::INTEGER AS weekend_checkins
+        FROM (
+            SELECT
+                jobs.type AS type_id,
+                jobs.id AS job_id,
+                jobs_updates.user_id,
+                SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 0
+                         THEN COALESCE(stickers.power, 0) ELSE 0 END) AS d0,
+                SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 1
+                         THEN COALESCE(stickers.power, 0) ELSE 0 END) AS d1,
+                SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 2
+                         THEN COALESCE(stickers.power, 0) ELSE 0 END) AS d2,
+                SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 3
+                         THEN COALESCE(stickers.power, 0) ELSE 0 END) AS d3,
+                SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 4
+                         THEN COALESCE(stickers.power, 0) ELSE 0 END) AS d4,
+                SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) >= 5
+                         THEN 1 ELSE 0 END) AS weekend,
+                SUM(COALESCE(stickers.power, 15 * power(2,(sticker_id-1)%5))) AS total
+            FROM jobs_updates
+                JOIN jobs ON jobs.id = jobs_updates.job_id
+                LEFT JOIN stickers ON stickers.id = jobs_updates.sticker_id
+            WHERE jobs.type != 0
+            GROUP BY jobs.type, jobs.id, jobs_updates.user_id
+        ) t
+        JOIN jobs_types ON jobs_types.id = t.type_id
+        LEFT JOIN users ON users.id = t.user_id
+        GROUP BY jobs_types."type", jobs_types.id, t.user_id, users.first_name
+        ORDER BY jobs_types.id, total_time DESC;
+    """)
+
+    if not query:
+        return "Пока нет ни одной отметки."
+
+    sections = {}
+    for type_name, _user_id, first_name, total_time, participated, completed, weekend in query:
+        if len(first_name) > TRUNCATE_LENGTH:
+            first_name = first_name[:TRUNCATE_LENGTH]
+        sections.setdefault(type_name, []).append(
+            (first_name, total_time, participated, completed, weekend)
+        )
+
+    header = (
+        pad("Участник", NAME_W)
+        + pad("Время", TIME_W)
+        + pad("Участий", PARTICIPATED_W)
+        + pad("Завершено", COMPLETED_W)
+        + pad("Выходные", WEEKEND_W)
+    )
+
+    text = '<b>Статистика участников</b>'
+    for type_name, rows in sections.items():
+        text += f"<br><br><b>{type_name}</b><br><pre>{header}<br>"
+        for name, total_time, participated, completed, weekend in rows:
+            text += (
+                pad(name, NAME_W)
+                + pad(minutes_to_hours(total_time, 1), TIME_W)
+                + pad(participated, PARTICIPATED_W)
+                + pad(completed, COMPLETED_W)
+                + pad(weekend, WEEKEND_W)
+                + "<br>"
+            )
+        text += "</pre>"
+
+    link = TelegraphPost.post_to_telegraph(text)
+    return f"Статистика участников готова\n\n{link}"

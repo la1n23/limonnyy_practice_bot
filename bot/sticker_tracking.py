@@ -28,7 +28,7 @@ def stickers(update, context):
             bot_message_to_chat(
                 context,
                 update["message"]["chat"]["id"],
-                "Пятидневка больше не принимает в себя эти жуткие огромные пальцы. Слишком уж это, простите, грязное зрелище. Возможно, когда-нибудь дизайнер откопает исходники и сделает пальцы поменьше, но а пока воспользуйтесь уже <a href = 'https://t.me/addstickers/minimaal_zensu'>уменьшенными стикерами</a>.",
+                "Пятидневка больше не принимает в себя эти жуткие огромные пальцы. Слишком уж это, простите, грязное зрелище. Возможно, когда-нибудь дизайнер откопает исходники и сделает пальцы поменьше, но а пока воспользуйтесь уже <a href = 'https://t.me/addstickers/spfa4702229b7bf890be31e5f5e42a502b_by_stckrRobot'>уменьшенными стикерами</a>.",
                 0,
                 update.message.message_id,
                 ParseMode.HTML
@@ -40,7 +40,7 @@ def stickers(update, context):
         update_users(upd)
         # Inserting new job_update
         db_query(
-            f"insert into jobs_updates (user_id, job_id, sticker_id) values ({upd.user_id}, {upd.job_id}, {upd.sticker_id})",
+            f"insert into jobs_updates (user_id, job_id, sticker_id, message_id, chat_id) values ({upd.user_id}, {upd.job_id}, {upd.sticker_id}, {upd.message_id_user_reply}, {upd.chat_id_user_reply})",
             False,
         )
 

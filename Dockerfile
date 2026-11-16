@@ -8,6 +8,7 @@ RUN apk update && apk add libpq-dev build-base libpq
 RUN pip install -r requirements.txt 
 
 COPY ./bot ./bot
+COPY ./images ./images
 COPY .env .env
 COPY ./main.sh ./main.sh
 COPY ./init.sql ./init.sql

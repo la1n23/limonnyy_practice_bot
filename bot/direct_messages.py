@@ -2,12 +2,12 @@
 from datetime import datetime, timedelta
 import logging
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ParseMode, Update
 from telegram.ext import CallbackContext, ConversationHandler
 from telegram.error import BadRequest
 
 from bot_functions import send_job
-from constants import POST_MINUTE, POST_WEEKDAY, POST_HOUR, JOB_DAYS_DURATION
+from constants import POST_MINUTE, POST_WEEKDAY, POST_HOUR, JOB_DAYS_DURATION, DEFAULT_REMINDER_MESSAGE
 from database import db_query
 from refresh_posts import refresh_posts
 from responses import Responses
@@ -23,8 +23,17 @@ from responses import Responses
     PARSE_RESPONSE_TYPE,
     WRITE_RESPONSES,
     PARSE_JOB_TYPE,
-    ADD_STICKERS
-) = range(10)
+    ADD_STICKERS,
+    EDIT_REMINDER,
+    SAVE_REMINDER,
+    SAVE_REMINDER_MESSAGE
+) = range(13)
+
+# Response types the bot actually shows and what each one is for.
+RESPONSE_TYPES = {
+    1: "первая строка поздравления с выполненным днём",
+    2: "вторая строка поздравления с выполненным днём",
+}
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +70,8 @@ def start(update: Update, context: CallbackContext) -> int:
             [InlineKeyboardButton("Добавить стикеры", callback_data="add_stickers")],
             [InlineKeyboardButton("Добавить тип пятидневки", callback_data="add_job_type")],
             [InlineKeyboardButton("Изменить шаблон закрепа", callback_data="edit_template")],
-            [InlineKeyboardButton("Добавить реплики бота", callback_data="responses")],
+            [InlineKeyboardButton("Настроить реплики бота", callback_data="responses")],
+            [InlineKeyboardButton("Настроить напоминание", callback_data="edit_reminder")],
             [InlineKeyboardButton("Обновить посты", callback_data="rebuild")],
             [InlineKeyboardButton("Пойти нахуй", callback_data="end")]
         ]
@@ -133,6 +143,38 @@ def parse_start(update: Update, context: CallbackContext) -> int:
             message_id=query.message.message_id,
         )
         return PARSE_JOB_TYPE
+
+    if query.data == "edit_reminder":
+        photo_id, message = db_query("select photo_id, message from reminder_settings")[0]
+        current_message = message or DEFAULT_REMINDER_MESSAGE
+        if photo_id:
+            context.bot.send_photo(
+                chat_id=query.message.chat_id,
+                photo=photo_id,
+                caption="Текущая картинка напоминания",
+            )
+        else:
+            context.bot.send_message(
+                chat_id=query.message.chat_id,
+                text="Сейчас напоминание без картинки (только текст).",
+            )
+        context.bot.send_message(
+            chat_id=query.message.chat_id,
+            text=f"Текущий текст напоминания:\n\n{current_message}",
+        )
+
+        keyboard = [
+            [InlineKeyboardButton("Поставить картинку", callback_data="reminder_set")],
+            [InlineKeyboardButton("Убрать картинку", callback_data="reminder_remove")],
+            [InlineKeyboardButton("Изменить текст", callback_data="reminder_edit_text")],
+        ]
+        context.bot.edit_message_text(
+            text="Настройка напоминания:",
+            chat_id=query.message.chat_id,
+            message_id=query.message.message_id,
+            reply_markup=InlineKeyboardMarkup(keyboard),
+        )
+        return EDIT_REMINDER
 
     if query.data == "end":
         context.bot.delete_message(
@@ -251,7 +293,7 @@ def edit_template(update: Update, context: CallbackContext) -> int:
         context.bot.send_message(update.effective_chat.id, caption)
     else:
         context.bot.send_photo(update.effective_chat.id, photo_id, caption=caption)
-    context.bot.send_message(update.effective_chat.id, "Отправь новый темплейт. Если отправишь только картинку, то текст останется без изменений.")
+    context.bot.send_message(update.effective_chat.id, "Отправь новый шаблон: картинку (с подписью или без) или только текст — тогда обновится только подпись, а картинка останется.")
     return SAVE_TEMPLATE
 
 
@@ -268,7 +310,6 @@ def save_template(update: Update, context: CallbackContext) -> int:
             caption = update["message"]["caption"]
         context.bot.send_photo(update.effective_chat.id, photo_id, caption=caption)
     else:
-        photo_id = "None"
         caption = update["message"]["text"]
         context.bot.send_message(update.effective_chat.id, caption)
     db_query(
@@ -281,66 +322,86 @@ def save_template(update: Update, context: CallbackContext) -> int:
 
 def edit_response_type(update: Update, context: CallbackContext) -> int:
     query = update.callback_query
-    context.user_data["chosen_job_type"] = query.data
-
     job_type = int(query.data)
+    context.user_data["chosen_job_type"] = job_type
 
-    responses_ids = db_query('select id from response_types')
-    for id in responses_ids:
-        id = id[0]
-        response = Responses.get_entity(job_type, id)
-        resp = f"Response {id}:\n\n" + response[:500]
-        context.bot.send_message(update.effective_chat.id, resp)
-        #empty file error
-        try:
-            context.bot.send_document(update.effective_chat.id, str.encode(response), filename = f"Response {id}.txt")
-        except BadRequest:
-            pass
+    job_type_name = db_query(f"select type from jobs_types where id = {job_type}")[0][0]
 
-    keyboard = get_reply_keyboard(f"select id, type from response_types")
-    keybord_negative = get_reply_keyboard(f"select -id, concat('Удалить ', type) from response_types")
-    reply_markup = InlineKeyboardMarkup(keyboard + keybord_negative)
+    lines = [
+        f"<b>Реплики бота</b> — тип «{job_type_name}»",
+        "",
+        "Отправляются участнику, когда он <b>полностью выполнил день</b> (набрал нужное время).",
+        f"• <b>Тип 1</b> — {RESPONSE_TYPES[1]}",
+        f"• <b>Тип 2</b> — {RESPONSE_TYPES[2]}",
+        "Из всех строк (типы 1 и 2) бот выбирает одну случайную. Типы 3–5 бот сейчас не использует.",
+        "",
+        "В файле одна строка — один вариант фразы, бот выбирает случайный.",
+        "",
+        "<b>Текущие реплики:</b>",
+    ]
+    for response_type in (1, 2):
+        current = (Responses.get_entity(job_type, response_type) or "").strip()
+        preview = current or "— пусто —"
+        lines.append(f"<b>Тип {response_type}</b> ({RESPONSE_TYPES[response_type]}):\n{preview[:300]}")
 
-    context.bot.send_message(
-        text="Выбери тип ответа бота. Ответы идут друг за другом в формате \nResponse 1\n\nResponse 2",
+    keyboard = [
+        [InlineKeyboardButton("Изменить тип 1", callback_data="1")],
+        [InlineKeyboardButton("Изменить тип 2", callback_data="2")],
+        [InlineKeyboardButton("Удалить тип 1", callback_data="-1")],
+        [InlineKeyboardButton("Удалить тип 2", callback_data="-2")],
+    ]
+
+    context.bot.edit_message_text(
+        text="\n".join(lines),
         chat_id=query.message.chat_id,
-        reply_markup=reply_markup,
+        message_id=query.message.message_id,
+        parse_mode=ParseMode.HTML,
+        reply_markup=InlineKeyboardMarkup(keyboard),
     )
     return PARSE_RESPONSE_TYPE
 
+
 def parse_response_type(update: Update, context: CallbackContext) -> int:
     query = update.callback_query
-    context.user_data["chosen_response_type"] = query.data
+    response_type = int(query.data)
 
     job_type = int(context.user_data['chosen_job_type'])
-    response_type = int(context.user_data['chosen_response_type'])
+    context.user_data["chosen_response_type"] = response_type
 
     if response_type > 0:
+        current = (Responses.get_entity(job_type, response_type) or "").strip()
+        preview = current or "— пусто —"
         context.bot.edit_message_text(
-            text="Отправь файл в формате .txt с одной фразой в каждой строчке. Можно использовать html теги телеграм",
+            text=(
+                f"<b>Тип {response_type}</b> — {RESPONSE_TYPES[response_type]}\n\n"
+                f"Текущее содержимое:\n{preview[:1000]}\n\n"
+                "Отправь реплики <b>обычным сообщением</b>: одна фраза в каждой строке. "
+                "Бот будет выбирать случайную фразу. Можно использовать HTML-теги Telegram."
+            ),
             chat_id=query.message.chat_id,
             message_id=query.message.message_id,
+            parse_mode=ParseMode.HTML,
         )
         return WRITE_RESPONSES
-    else:
-        response_type = -response_type
-        db_query(f"delete from responses where job_type = {job_type} and response_type = {response_type}", False)
-        Responses.update(job_type, response_type, '')
-        logger.info(f"@{update.effective_user.username} deleted responses for job_type = {job_type} and response_type = {response_type}")
 
-        context.bot.edit_message_text(
-            text="Готово!",
-            chat_id=query.message.chat_id,
-            message_id=query.message.message_id,
-        )
-        return ConversationHandler.END
+    response_type = -response_type
+    db_query(f"delete from responses where job_type = {job_type} and response_type = {response_type}", False)
+    Responses.update(job_type, response_type, '')
+    logger.info(f"@{update.effective_user.username} deleted responses for job_type = {job_type} and response_type = {response_type}")
+
+    context.bot.edit_message_text(
+        text=f"Реплики типа {response_type} удалены.",
+        chat_id=query.message.chat_id,
+        message_id=query.message.message_id,
+    )
+    return ConversationHandler.END
+
 
 def write_response(update: Update, context: CallbackContext) -> int:
     job_type = int(context.user_data['chosen_job_type'])
     response_type = int(context.user_data['chosen_response_type'])
 
-    b_array = context.bot.get_file(update.message.document).download_as_bytearray()
-    text = b_array.decode(encoding = 'utf-8').replace("'", "''")
+    text = update.message.text.replace("'", "''")
 
     db_query(f"""insert into responses (job_type, response_type, phrase) values 
                 ({job_type}, {response_type}, '{text}')
@@ -349,13 +410,57 @@ def write_response(update: Update, context: CallbackContext) -> int:
 
     Responses.update(job_type, response_type, text)
 
-    context.bot.send_message(chat_id=update.effective_chat.id, text="Готово!")
+    context.bot.send_message(chat_id=update.effective_chat.id, text=f"Готово! Реплики типа {response_type} обновлены.")
     logger.info(f"@{update.effective_user.username} written responses for job_type = {job_type} and response_type = {response_type}")
+    return ConversationHandler.END
+
+
+def edit_reminder_menu(update: Update, context: CallbackContext) -> int:
+    query = update.callback_query
+    if query.data == "reminder_remove":
+        db_query("update reminder_settings set photo_id = NULL", False)
+        context.bot.edit_message_text(
+            text="Картинка на напоминании убрана.",
+            chat_id=query.message.chat_id,
+            message_id=query.message.message_id,
+        )
+        return ConversationHandler.END
+
+    if query.data == "reminder_edit_text":
+        context.bot.edit_message_text(
+            text=(
+                "Отправь новый текст напоминания обычным сообщением.\n"
+                "{names} — список имён, {delta} — количество часов."
+            ),
+            chat_id=query.message.chat_id,
+            message_id=query.message.message_id,
+        )
+        return SAVE_REMINDER_MESSAGE
+
+    context.bot.edit_message_text(
+        text="Отправь картинку, которую нужно поставить на напоминание.",
+        chat_id=query.message.chat_id,
+        message_id=query.message.message_id,
+    )
+    return SAVE_REMINDER
+
+
+def save_reminder(update: Update, context: CallbackContext) -> int:
+    photo_id = update["message"]["photo"][-1]["file_id"]
+    db_query(f"update reminder_settings set photo_id = '{photo_id}'", False)
+    context.bot.send_message(chat_id=update.effective_chat.id, text="Картинка на напоминании сохранена!")
+    return ConversationHandler.END
+
+
+def save_reminder_message(update: Update, context: CallbackContext) -> int:
+    text = update.message.text.replace("'", "''")
+    db_query(f"update reminder_settings set message = '{text}'", False)
+    context.bot.send_message(chat_id=update.effective_chat.id, text="Текст напоминания сохранён!")
     return ConversationHandler.END
 
 def parse_job_type(update: Update, context: CallbackContext) -> int:
     text = update.message.text.replace("'", "''")
-    db_query(f"insert into jobs_types (type) values ('{text}')", False)
-    db_query("insert into post_templates (photo_id, caption) values ('None', 'Шаблон пятидневки')", False)
+    new_id = db_query(f"insert into jobs_types (type) values ('{text}') returning id", True)[0][0]
+    db_query(f"insert into post_templates (job_type, photo_id, caption) values ({new_id}, 'None', 'Шаблон пятидневки')", False)
     context.bot.send_message(chat_id=update.effective_chat.id, text="Готово!")
     return ConversationHandler.END

@@ -119,7 +119,7 @@ ALTER TABLE public.jobs_types OWNER TO practice_bot;
 
 CREATE SEQUENCE public.jobs_types_id_seq
     AS integer
-    START WITH 1
+    START WITH 2
     INCREMENT BY 1
     NO MINVALUE
     NO MAXVALUE
@@ -245,11 +245,13 @@ CREATE TABLE public.stickers (
 );
 
 
-INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (1, 'AgADzBAAAiqCMEo', 15, 'minimaal_zensu');
-INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (2, 'AgADjw8AAgNTMEo', 30, 'minimaal_zensu');
-INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (3, 'AgADlhsAAmQUKUo', 60, 'minimaal_zensu');
-INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (4, 'AgADyhQAAqFjMEo', 120, 'minimaal_zensu');
-INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (5, 'AgADUg8AAnesMUo', 240, 'minimaal_zensu');
+INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (1, 'AgADspMAAnxuiUs', 1, 'spfa4702229b7bf890be31e5f5e42a502b_by_stckrRobot');
+INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (2, 'AgADSpYAAvcdiEs', 5, 'spfa4702229b7bf890be31e5f5e42a502b_by_stckrRobot');
+INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (3, 'AgADkKAAAjCWiEs', 15, 'spfa4702229b7bf890be31e5f5e42a502b_by_stckrRobot');
+INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (4, 'AgADoZcAAleaiUs', 30, 'spfa4702229b7bf890be31e5f5e42a502b_by_stckrRobot');
+INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (5, 'AgADvokAAurjkEs', 60, 'spfa4702229b7bf890be31e5f5e42a502b_by_stckrRobot');
+INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (6, 'AgADe5EAAgRjiUs', 120, 'spfa4702229b7bf890be31e5f5e42a502b_by_stckrRobot');
+INSERT INTO public.stickers (id, text_id, power, set_name) VALUES (7, 'AgADE4cAAkAWkUs', 240, 'spfa4702229b7bf890be31e5f5e42a502b_by_stckrRobot');
 
 ALTER TABLE public.stickers OWNER TO practice_bot;
 
@@ -259,7 +261,7 @@ ALTER TABLE public.stickers OWNER TO practice_bot;
 
 CREATE SEQUENCE public.stickers_id_seq
     AS integer
-    START WITH 1
+    START WITH 8
     INCREMENT BY 1
     NO MINVALUE
     NO MAXVALUE
@@ -288,6 +290,19 @@ CREATE TABLE public.users (
 
 
 ALTER TABLE public.users OWNER TO practice_bot;
+
+--
+-- Name: reminder_settings; Type: TABLE; Schema: public; Owner: practice_bot
+--
+
+CREATE TABLE public.reminder_settings (
+    photo_id text,
+    message text
+);
+
+INSERT INTO public.reminder_settings (photo_id, message) VALUES (NULL, NULL);
+
+ALTER TABLE public.reminder_settings OWNER TO practice_bot;
 
 --
 -- Name: jobs id; Type: DEFAULT; Schema: public; Owner: practice_bot

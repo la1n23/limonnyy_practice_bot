@@ -37,7 +37,7 @@ def get_user_levels(job_type: int) -> Dict[str, int]:
         levels[user_id] = count
     return levels
 
-def bot_message_to_chat(context: CallbackContext, chat_id: int, text: str, delete: int = 0, reply_to_message: int = None, parse_mode: str = None) -> None:
+def bot_message_to_chat(context: CallbackContext, chat_id: int, text: str, delete: int = 0, reply_to_message: int = None, parse_mode: str = None):
     posted_message = context.bot.send_message(
         chat_id=chat_id,
         text=text,
@@ -50,6 +50,7 @@ def bot_message_to_chat(context: CallbackContext, chat_id: int, text: str, delet
             delete,
             context=[posted_message.message_id, chat_id],
         )
+    return posted_message
 
 def delete_message(context: CallbackContext) -> None:
     job = context.job.context

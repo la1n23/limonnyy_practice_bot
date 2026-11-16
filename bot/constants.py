@@ -16,8 +16,14 @@ JOB_DAYS_DURATION = 7
 REMINDER_DELTA = 3
 REMINDER_DAYS = [0, 1, 2, 3, 4]
 
+# Reminder message template. {names} is the list of users, {delta} is hours before midnight.
+DEFAULT_REMINDER_MESSAGE = "{names}\n\n⏳ День закончится через {delta} часа. Не забудьте отметить время практики стикером!"
+
 # Drown users after this place.
 DROWN_AFTER = 100
 
 # Truncate user names after this number of symbols.
 TRUNCATE_LENGTH = 15
+
+# Invite to leave a practice comment after a sticker check-in.
+COMMENT_INVITE = "Расскажи о прошедшей медитации ответом на свой стикер и я подарю тебе мем."
