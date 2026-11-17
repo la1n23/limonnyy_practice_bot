@@ -63,7 +63,7 @@ def fill_template(text: str, n: int, start_date: datetime) -> str:
     text = re.sub('([#№])N', f"\g<1>{n}", text, flags=re.I)
     for day in range(5):
         date = start_date + timedelta(days=day, hours=UTC_PLUS)
-        open, close = ('','') if datetime.now() - date < timedelta(hours = 24) else ('<b><s>', '</s></b>')
+        open, close = ('','') if datetime.now() + timedelta(hours=UTC_PLUS) - date < timedelta(hours = 24) else ('<b><s>', '</s></b>')
         date = date.strftime("%d.%m.%Y")
         text = re.sub(f"{day+1} [-–—] NN.NN.NNNN", f"{open}{day+1} — {date}{close}", text, flags=re.I)
     return text
@@ -82,7 +82,7 @@ def send_job(context, cur_date, chat_id, job_type, order_number):
             f'select photo_id, caption from post_templates where job_type = {job_type}',
             True,
         )[0]
-        caption = fill_template(caption, order_number, datetime.now())
+        caption = fill_template(caption, order_number, cur_date)
         
         if photo_id == "None":
             posted_message = context.bot.send_message(chat_id, caption, parse_mode = ParseMode.HTML, disable_notification=True)
