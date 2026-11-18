@@ -199,7 +199,7 @@ def get_stat(update: Update) -> str:
             margin1 += EMPTY_SYMBOL
         length2 = 9 - len(f"{ended}/{started}")
         margin2 = length2 * EMPTY_SYMBOL
-        text += f"""{type}{margin1}{2*EMPTY_SYMBOL}{ended}/{started}{margin2}{minutes_to_hours(summ, 1)}<br>"""
+        text += f"""{type}{margin1}{2*EMPTY_SYMBOL}{ended}/{started}{margin2}{minutes_to_hours(summ)}<br>"""
 
     text += "</pre>"
 
