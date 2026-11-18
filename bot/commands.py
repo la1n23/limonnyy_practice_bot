@@ -117,6 +117,7 @@ def get_stat(update: Update) -> str:
 
     user_id = update.effective_user["id"]
     user_name = update.effective_user["first_name"]
+    user_handle = update.effective_user["username"]
 
     query = db_query(f"""
         SELECT
@@ -171,7 +172,7 @@ def get_stat(update: Update) -> str:
             jobs.created,
             jobs_updates.created,
             DATE_PART('day', jobs_updates.created - jobs.created) AS day,
-            COALESCE(stickers.power, 0) AS power,
+            COALESCE(stickers.power, 15 * power(2, (jobs_updates.sticker_id - 1) % 5))::INTEGER AS power,
             jobs_comments.text AS comment_text
         FROM jobs_updates
         JOIN jobs ON jobs.id = jobs_updates.job_id
@@ -181,10 +182,13 @@ def get_stat(update: Update) -> str:
             AND jobs_comments.sticker_message_id = jobs_updates.message_id
         WHERE jobs_updates.user_id = {user_id}
             AND jobs.type != 0
-        ORDER BY jobs.created DESC, jobs.id DESC, jobs_updates.created ASC
+        ORDER BY jobs.created DESC, jobs.id DESC, jobs_updates.created DESC
     """)
 
-    text = f'<b>Статистика пятидневок {user_name}</b><br>'
+    name = escape(user_name or "")
+    if user_handle:
+        name = f'<a href="https://t.me/{user_handle}">{name}</a>'
+    text = f'<b>Статистика пятидневок {name}</b><br>'
     text += f"<pre> ‎ ‎ ‎ ‎ ‎  ‎Тип ‎ ‎ ‎ ‎ ‎ ‎Закончено ‎‏‏‎ ‎Время<br>"
     for i, (type, ended, started, summ) in enumerate(query):
         if summ == 0:
@@ -200,23 +204,30 @@ def get_stat(update: Update) -> str:
     text += "</pre>"
 
     if checkins:
-        text += "<br><b>Отметки и комментарии</b>"
-        current_job = None
+        # Group check-ins by five-day challenge; rows arrive newest challenge first,
+        # newest check-in first within a challenge.
+        groups = []
         for (job_id, type_name, order_number, job_created, checkin_created,
              day, power, comment_text) in checkins:
-            if job_id != current_job:
-                # New five-day challenge: newest challenges come first.
-                current_job = job_id
-                start = job_created + MSK_OFFSET
-                end = start + timedelta(days=4)
-                text += (f"<h4>{type_name} · Пятидневка #{order_number or 0}</h4>"
-                         f"<i>{start:%d.%m.%Y} — {end:%d.%m.%Y}</i><br>")
+            if not groups or groups[-1]["job_id"] != job_id:
+                groups.append({"job_id": job_id, "type": type_name, "number": order_number or 0,
+                               "start": job_created + MSK_OFFSET, "total": 0, "lines": []})
+            group = groups[-1]
+            group["total"] += int(power)
             label = f"День {int(day) + 1}/5" if int(day) <= 4 else "Выходной"
             when = (checkin_created + MSK_OFFSET).strftime("%d.%m.%Y %H:%M")
             line = f"{when} · {label} · {int(power)} мин"
             if comment_text:
                 line += f" — {escape(comment_text)}"
-            text += f"{line}<br>"
+            group["lines"].append(line)
+
+        text += "<br><i>Время указано по UTC+3 (Москва)</i>"
+        for group in groups:
+            end = group["start"] + timedelta(days=4)
+            text += (f"<h4>{group['type']} · Пятидневка #{group['number']}</h4>"
+                     f"<i>{group['start']:%d.%m.%Y} — {end:%d.%m.%Y}</i> · "
+                     f"<b>всего {minutes_to_hours(group['total'])}</b><br>")
+            text += "<br>".join(group["lines"]) + "<br>"
 
     link = TelegraphPost.post_to_telegraph(text)
 
