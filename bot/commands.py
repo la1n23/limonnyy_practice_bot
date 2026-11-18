@@ -1,5 +1,6 @@
 """Commands which are publicly accessible through /command"""
 import logging
+from datetime import timedelta
 from html import escape
 
 from telegram import MessageEntity, ParseMode, Update
@@ -7,22 +8,37 @@ from telegram.ext import CallbackContext
 from telegram.ext.filters import MessageFilter
 
 from bot_functions import minutes_to_hours
+from comments import memes_enabled, set_memes_enabled
 from constants import TRUNCATE_LENGTH
 from database import db_query
 from telegraph_posting import TelegraphPost
 
 logger = logging.getLogger(__name__)
 
+# Dates in /stat are shown in Moscow time; the database stores UTC.
+MSK_OFFSET = timedelta(hours=3)
+
 HELP_TEXT = ("Отмечайся каждый день <a href = 'https://t.me/addstickers/spfa4702229b7bf890be31e5f5e42a502b_by_stckrRobot'>стикером</a>. "
              "За день можно отмечаться несколько раз, время суммируется. "
              "Участие в пятидневке в выходные дни по желанию, однако время тоже засчитывается.\n\n"
-             "После отметки ответь комментарием на сообщение бота — команда /stat покажет все комментарии к каждой отметке.")
+             "После отметки ответь комментарием на свой стикер — команда /stat покажет все комментарии к каждой отметке.\n\n"
+             "{meme_line} Не хочешь мемов — /lemon_off, вернуть их — /lemon_on.")
+
+MEME_LINE = "За отчёт я дарю мем."
+
+
+def help_text(user_id) -> str:
+    """Help text for this user: the meme promise is struck out when memes are off."""
+    meme_line = MEME_LINE if user_id is None or memes_enabled(user_id) else f"<s>{MEME_LINE}</s>"
+    return HELP_TEXT.format(meme_line=meme_line)
 
 COMMANDS_TEXT = (
     "<b>Доступные команды:</b>\n"
     "<code>/help</code> — эта справка\n"
     "<code>/stat</code> — моя статистика\n"
     "<code>/stats</code> — статистика всех участников\n"
+    "<code>/lemon_off</code> — не присылать мне мемы за отчёт\n"
+    "<code>/lemon_on</code> — снова присылать мемы\n"
     "<code>/start</code> — меню (для админов)"
 )
 
@@ -47,18 +63,40 @@ class BotMentionFilter(MessageFilter):
 
 
 def help(update: Update, context: CallbackContext) -> int:
+    user = update.effective_user
     context.bot.send_message(chat_id = update.effective_message.chat_id,
-                            text = HELP_TEXT,
+                            text = help_text(user.id if user else None),
                             parse_mode = ParseMode.HTML,
                             disable_web_page_preview = True)
 
 
 def mention_help(update: Update, context: CallbackContext) -> int:
+    user = update.effective_user
     context.bot.send_message(chat_id = update.effective_message.chat_id,
-                            text = f"{HELP_TEXT}\n\n{COMMANDS_TEXT}",
+                            text = f"{help_text(user.id if user else None)}\n\n{COMMANDS_TEXT}",
                             parse_mode = ParseMode.HTML,
                             disable_web_page_preview = True)
     logger.info(f"Sent help after mention in chat id {update.effective_message.chat_id}")
+
+def lemon_off(update: Update, context: CallbackContext) -> None:
+    _set_memes(update, context, False)
+
+
+def lemon_on(update: Update, context: CallbackContext) -> None:
+    _set_memes(update, context, True)
+
+
+def _set_memes(update: Update, context: CallbackContext, enabled: bool) -> None:
+    user = update.effective_user
+    if user is None:
+        return
+    set_memes_enabled(user, enabled)
+    name = f'<a href="tg://user?id={user.id}">{escape(user.first_name or "")}</a>'
+    text = (f"{name}, мемы за отчёт снова включены 🍋" if enabled
+            else f"{name}, больше не буду присылать тебе мемы за отчёт. Вернуть — /lemon_on")
+    update.effective_message.reply_text(text, parse_mode=ParseMode.HTML)
+    logger.info(f"Memes {'enabled' if enabled else 'disabled'} for user {user.id}")
+
 
 def stat(update: Update, context: CallbackContext) -> int:
     context.bot.send_message(chat_id = update.effective_message.chat_id, 
@@ -127,7 +165,11 @@ def get_stat(update: Update) -> str:
     
     checkins = db_query(f"""
         SELECT
+            jobs.id,
             jobs_types."type",
+            jobs.order_number,
+            jobs.created,
+            jobs_updates.created,
             DATE_PART('day', jobs_updates.created - jobs.created) AS day,
             COALESCE(stickers.power, 0) AS power,
             jobs_comments.text AS comment_text
@@ -139,7 +181,7 @@ def get_stat(update: Update) -> str:
             AND jobs_comments.sticker_message_id = jobs_updates.message_id
         WHERE jobs_updates.user_id = {user_id}
             AND jobs.type != 0
-        ORDER BY jobs.created DESC, jobs_updates.created DESC
+        ORDER BY jobs.created DESC, jobs.id DESC, jobs_updates.created ASC
     """)
 
     text = f'<b>Статистика пятидневок {user_name}</b><br>'
@@ -158,10 +200,20 @@ def get_stat(update: Update) -> str:
     text += "</pre>"
 
     if checkins:
-        text += "<br><br><b>Отметки и комментарии:</b><br>"
-        for type_name, day, power, comment_text in checkins:
+        text += "<br><b>Отметки и комментарии</b>"
+        current_job = None
+        for (job_id, type_name, order_number, job_created, checkin_created,
+             day, power, comment_text) in checkins:
+            if job_id != current_job:
+                # New five-day challenge: newest challenges come first.
+                current_job = job_id
+                start = job_created + MSK_OFFSET
+                end = start + timedelta(days=4)
+                text += (f"<h4>{type_name} · Пятидневка #{order_number or 0}</h4>"
+                         f"<i>{start:%d.%m.%Y} — {end:%d.%m.%Y}</i><br>")
             label = f"День {int(day) + 1}/5" if int(day) <= 4 else "Выходной"
-            line = f"{type_name} · {label} · {int(power)} мин"
+            when = (checkin_created + MSK_OFFSET).strftime("%d.%m.%Y %H:%M")
+            line = f"{when} · {label} · {int(power)} мин"
             if comment_text:
                 line += f" — {escape(comment_text)}"
             text += f"{line}<br>"

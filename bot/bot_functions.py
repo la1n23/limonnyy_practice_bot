@@ -54,7 +54,11 @@ def bot_message_to_chat(context: CallbackContext, chat_id: int, text: str, delet
 
 def delete_message(context: CallbackContext) -> None:
     job = context.job.context
-    context.bot.delete_message(chat_id=job[1], message_id=job[0])
+    try:
+        context.bot.delete_message(chat_id=job[1], message_id=job[0])
+    except Exception as e:
+        # Already deleted (e.g. the comment handler removed the prompt) or no rights.
+        logger.info(f"Could not delete message {job[0]} in chat {job[1]}: {e}")
 
 
 def fill_template(text: str, n: int, start_date: datetime) -> str:

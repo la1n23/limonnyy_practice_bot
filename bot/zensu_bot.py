@@ -7,7 +7,7 @@ from telegram.ext import (CallbackQueryHandler, ChatMemberHandler,
                           MessageHandler, Updater, InlineQueryHandler)
 
 from chats_tracking import track_chats
-from commands import stat, stats, help, mention_help, BotMentionFilter
+from commands import stat, stats, help, mention_help, lemon_off, lemon_on, BotMentionFilter
 from comments import handle_comment
 from database import clean_data
 from direct_messages import (EDIT_TEMPLATE, PARSE_START, SAVE_TEMPLATE,
@@ -99,6 +99,10 @@ def main() -> None:
 
     help_handler = CommandHandler("help", help)
     dispatcher.add_handler(help_handler)
+
+    # Per-user meme setting for practice reports
+    dispatcher.add_handler(CommandHandler("lemon_off", lemon_off))
+    dispatcher.add_handler(CommandHandler("lemon_on", lemon_on))
 
     # Reply with the help message when the bot is mentioned via @username
     me = updater.bot.get_me()

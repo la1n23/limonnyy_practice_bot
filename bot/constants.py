@@ -25,5 +25,10 @@ DROWN_AFTER = 100
 # Truncate user names after this number of symbols.
 TRUNCATE_LENGTH = 15
 
+# Seconds before the bot deletes its reply to a sticker check-in.
+CHECKIN_REPLY_DELETE = 60
+
 # Invite to leave a practice comment after a sticker check-in.
-COMMENT_INVITE = "Расскажи о прошедшей медитации ответом на свой стикер и я подарю тебе мем."
+# The meme part is struck out for users who turned memes off with /lemon_off.
+COMMENT_INVITE = "Расскажи о прошедшей медитации ответом на свой стикер {meme}."
+COMMENT_INVITE_MEME = "и я подарю тебе мем"

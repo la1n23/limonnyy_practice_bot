@@ -6,10 +6,10 @@ from telegram.ext import CallbackContext
 from telegram.error import BadRequest
 
 from bot_functions import bot_message_to_chat, fill_template, minutes_to_hours, get_user_levels
-from constants import EM_TRUE, EM_FAIL, EM_FALSE, EM_WEEKEND, JOB_DAYS_DURATION, USERS, TRUNCATE_LENGTH, DROWN_AFTER, COMMENT_INVITE
+from constants import EM_TRUE, EM_FAIL, EM_FALSE, EM_WEEKEND, JOB_DAYS_DURATION, USERS, TRUNCATE_LENGTH, DROWN_AFTER, CHECKIN_REPLY_DELETE
 from database import db_query, get_effective_job
 from responses import Responses
-from comments import record_prompt
+from comments import record_prompt, comment_invite
 from telegram import InputMediaPhoto
 
 logger = logging.getLogger(__name__)
@@ -125,9 +125,9 @@ class PostUpdater:
                 else:
                     text = f"За сегодня добавлено {minutes_to_hours(work_today)}!"
 
-                text += f"\n\n{COMMENT_INVITE}"
+                text += f"\n\n{comment_invite(self.user_id)}"
                 posted_message = bot_message_to_chat(
-                    context, self.chat_id_user_reply, text, 0, self.message_id_user_reply, ParseMode.HTML
+                    context, self.chat_id_user_reply, text, CHECKIN_REPLY_DELETE, self.message_id_user_reply, ParseMode.HTML
                 )
                 record_prompt(
                     self.chat_id_user_reply, posted_message.message_id,

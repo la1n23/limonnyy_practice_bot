@@ -1,15 +1,40 @@
 import logging
 import os
 import random
+from html import escape
 
 from telegram import Update
 from telegram.ext import CallbackContext
 
+from constants import COMMENT_INVITE, COMMENT_INVITE_MEME
 from database import db_query
 
 logger = logging.getLogger(__name__)
 
 IMAGES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "images")
+
+
+def memes_enabled(user_id) -> bool:
+    """Per-user meme setting (/lemon_on, /lemon_off). Users without a row get memes."""
+    rows = db_query(f"select memes_enabled from users where id = {int(user_id)}")
+    return not rows or rows[0][0] is not False
+
+
+def set_memes_enabled(user, enabled: bool) -> None:
+    username = f"'{user.username}'" if user.username else "null"
+    first_name = escape(user.first_name or "")
+    db_query(
+        f"""insert into users (id, username, first_name, memes_enabled)
+                values ({int(user.id)}, {username}, '{first_name}', {enabled})
+                on conflict (id) do update set memes_enabled = excluded.memes_enabled;""",
+        False,
+    )
+
+
+def comment_invite(user_id) -> str:
+    """HTML invite to leave a comment; the meme promise is struck out when memes are off."""
+    meme = COMMENT_INVITE_MEME if memes_enabled(user_id) else f"<s>{COMMENT_INVITE_MEME}</s>"
+    return COMMENT_INVITE.format(meme=meme)
 
 
 def record_prompt(chat_id, message_id, user_id, job_id, day, sticker_id, sticker_message_id):
@@ -82,5 +107,6 @@ def handle_comment(update: Update, context: CallbackContext) -> None:
     except Exception as e:
         logger.info(f"Failed to delete prompt message: {e}")
 
-    post_random_meme(context, chat_id, message.message_id)
+    if memes_enabled(user_id):
+        post_random_meme(context, chat_id, message.message_id)
     logger.info(f"Comment saved for user {user_id} job {job_id} day {day}")

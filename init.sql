@@ -285,7 +285,8 @@ CREATE TABLE public.users (
     id bigint NOT NULL,
     username character varying(100),
     first_name character varying(100),
-    is_admin boolean DEFAULT false
+    is_admin boolean DEFAULT false,
+    memes_enabled boolean DEFAULT true NOT NULL
 );
 
 
