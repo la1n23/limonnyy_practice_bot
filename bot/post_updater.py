@@ -247,6 +247,10 @@ class PostUpdater:
                 drowned = True
             users.append((name_phrase, level, phrase, total, drowned))
 
+        # Double sort: users without a missed weekday on top, struck-out (drowned) users
+        # below them; each part is ordered by total time, most first.
+        users.sort(key=lambda u: (u[4], -u[3]))
+
         added_text = str()
         i = 0
 
