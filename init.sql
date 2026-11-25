@@ -101,6 +101,22 @@ ALTER SEQUENCE public.jobs_id_seq OWNED BY public.jobs.id;
 
 
 --
+-- Name: jobs_posts; Type: TABLE; Schema: public; Owner: practice_bot
+-- Every pinned leaderboard post of a five-day challenge (one challenge, many chats).
+--
+
+CREATE TABLE public.jobs_posts (
+    job_id     integer NOT NULL,
+    chat_id    bigint  NOT NULL,
+    message_id bigint  NOT NULL,
+    PRIMARY KEY (chat_id, message_id)
+);
+
+
+ALTER TABLE public.jobs_posts OWNER TO practice_bot;
+
+
+--
 -- Name: jobs_types; Type: TABLE; Schema: public; Owner: practice_bot
 --
 

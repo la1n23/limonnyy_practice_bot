@@ -13,16 +13,18 @@ logger = logging.getLogger(__name__)
 def post_callback(context):
     cur_date = datetime.now()
     logger.info(f"Current time before jobs creation: cur_date={cur_date}, datetime.now()={datetime.now()}")
+    # One challenge per type, pinned in every enabled chat of that type.
     data = db_query(
-        """select id, jobs_type, coalesce(order_number, 0) + 1
-            from chats left join (select type, max(order_number) as order_number from jobs group by type) t on t.type = chats.jobs_type 
-            where jobs_type is not null and is_enabled = True"""
+        """select chats.jobs_type, array_agg(distinct chats.id), coalesce(max(t.order_number), 0) + 1
+            from chats left join (select type, max(order_number) as order_number from jobs group by type) t on t.type = chats.jobs_type
+            where jobs_type is not null and is_enabled = True
+            group by chats.jobs_type"""
     )
-    for chat_id, job_type, order_number in data:
+    for job_type, chat_ids, order_number in data:
         try:
-            send_job(context, cur_date, chat_id, job_type, order_number)
-        except:
-            logger.info(f"Could not create job in {chat_id}")
+            send_job(context, cur_date, job_type, order_number, chat_ids)
+        except Exception as e:
+            logger.info(f"Could not create job type {job_type} in {chat_ids}: {e}")
 
     if context.job.name == 'post_err':
         context.job.schedule_removal()

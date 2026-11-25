@@ -1,22 +1,20 @@
 """Sample finite-state machine"""
-from datetime import datetime, timedelta
+from html import escape
 import logging
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ParseMode, Update
 from telegram.ext import CallbackContext, ConversationHandler
 from telegram.error import BadRequest
 
-from bot_functions import send_job
-from constants import POST_MINUTE, POST_WEEKDAY, POST_HOUR, JOB_DAYS_DURATION, DEFAULT_REMINDER_MESSAGE
+from constants import DEFAULT_REMINDER_MESSAGE
 from database import db_query
+from job_chats import attach_chat, detach_chat, get_chat_type
 from refresh_posts import refresh_posts
 from responses import Responses
 
 #These constants provided to zensu_bot conv_handler
 (
     PARSE_START,
-    PARSE_WHERE_TO_POST,
-    PARSE_TYPE,
     EDIT_TEMPLATE,
     SAVE_TEMPLATE,
     EDIT_RESPONSE_TYPE,
@@ -26,8 +24,11 @@ from responses import Responses
     ADD_STICKERS,
     EDIT_REMINDER,
     SAVE_REMINDER,
-    SAVE_REMINDER_MESSAGE
-) = range(13)
+    SAVE_REMINDER_MESSAGE,
+    CHATS_PICK_TYPE,
+    CHATS_TOGGLE,
+    CHATS_LEAVE
+) = range(14)
 
 # Response types the bot actually shows and what each one is for.
 RESPONSE_TYPES = {
@@ -66,7 +67,7 @@ def start(update: Update, context: CallbackContext) -> int:
 
     if update.effective_user.id in admins:
         reply_keyboard = [
-            [InlineKeyboardButton("Добавить пятидневку в новый чат", callback_data="add_job")],
+            [InlineKeyboardButton("Пятидневки и чаты", callback_data="chats_menu")],
             [InlineKeyboardButton("Добавить стикеры", callback_data="add_stickers")],
             [InlineKeyboardButton("Добавить тип пятидневки", callback_data="add_job_type")],
             [InlineKeyboardButton("Изменить шаблон закрепа", callback_data="edit_template")],
@@ -90,22 +91,11 @@ def start(update: Update, context: CallbackContext) -> int:
 def parse_start(update: Update, context: CallbackContext) -> int:
     logger.info(f"@{update.effective_user.username}, {update.effective_user.first_name} parse_start")
     query = update.callback_query
-    if query.data == "add_job":
-
-        keyboard = get_reply_keyboard(f"select id, title from chats")
-        reply_markup = InlineKeyboardMarkup(keyboard)
-
-        text="Куда запостить?"
-        if len(keyboard) == 0:
-            text = "Нет активных чатов. Добавь бота в чат и сделай его админом"
-
-        context.bot.edit_message_text(
-            text=text,
-            reply_markup=reply_markup,
-            chat_id=query.message.chat_id,
-            message_id=query.message.message_id,
-        )
-        return PARSE_WHERE_TO_POST
+    if query.data == "chats_menu":
+        query.answer()
+        text, markup = types_menu()
+        query.edit_message_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+        return CHATS_PICK_TYPE
     if query.data == "add_stickers":
         context.bot.edit_message_text(
             text="Отправь любой стикер из нужного пака (стикеры должны идти по порядку 1, 5, 15, 30, 60, 120, 240)",
@@ -181,71 +171,6 @@ def parse_start(update: Update, context: CallbackContext) -> int:
             chat_id=query.message.chat_id, message_id=query.message.message_id
         )
         return ConversationHandler.END
-
-
-def parse_where_to_post(update: Update, context: CallbackContext) -> int:
-    query = update.callback_query
-    context.user_data["chosen_group"] = query.data
-
-    logger.info(
-        f"@{update.effective_user.username}, {update.effective_user.first_name} chosen to post at {query.data}"
-    )
-
-    keyboard = get_reply_keyboard(f"select id, type from jobs_types")
-    keyboard.append([InlineKeyboardButton('Удалить пятидневку и покинуть этот всратый чат', callback_data=-1)])
-    reply_markup = InlineKeyboardMarkup(keyboard)
-
-    context.bot.edit_message_text(
-        text="Выбери тип пятидневки",
-        reply_markup=reply_markup,
-        chat_id=query.message.chat_id,
-        message_id=query.message.message_id,
-    )
-    return PARSE_TYPE
-
-
-def parse_type(update: Update, context: CallbackContext) -> int:
-    query = update.callback_query
-
-    logger.info(
-        f"@{update.effective_user.username}, {update.effective_user.first_name} chosen type {query.data}"
-    )
-    chat_id = int(context.user_data["chosen_group"])
-    job_type = int(query.data)
-    # Removing job
-    if job_type == -1:
-        db_query(f'delete from chats where id = {chat_id}', False)
-        # Chat does not exist now
-        try:
-            context.bot.leave_chat(chat_id)
-        except BadRequest:
-            pass
-    # Creating new job
-    else:
-        # Post job if there is no active jobs in chats
-        if len(db_query(f"select id from jobs where chat_id = {chat_id} and date_part('day', now() - jobs.created)<{JOB_DAYS_DURATION}")) == 0:
-            today = datetime.today()
-            d_to_monday = timedelta(days=today.weekday())
-            d_to_curday = timedelta(days = (POST_WEEKDAY - 7) if today.weekday()<POST_WEEKDAY else POST_WEEKDAY)
-            d_hour_based = timedelta(days=7 if today.hour<POST_HOUR and today.weekday() == POST_WEEKDAY else 0)
-            last_send_date = today - d_to_monday + d_to_curday - d_hour_based
-            last_send_date = last_send_date.replace(hour=POST_HOUR, minute=POST_MINUTE)
-
-            db_query(f'update chats set jobs_type = {job_type} where id = {chat_id}', False)
-            order_number = db_query(f'select coalesce(max(order_number),0) + 1 from jobs where type = {job_type}')[0][0]
-
-            send_job(context, last_send_date, chat_id, job_type, order_number)
-        else:
-            db_query(f'update chats set jobs_type = {job_type} where id = {chat_id}', False)
-            context.bot.send_message(update.effective_chat.id, "В этом чате уже идет пятидневка, следующая добавится в начале недели")
-
-    context.bot.edit_message_text(
-        text="Готово!",
-        chat_id=query.message.chat_id,
-        message_id=query.message.message_id,
-    )
-
-    return ConversationHandler.END
 
 
 def cancel(update: Update, context: CallbackContext) -> int:
@@ -464,3 +389,176 @@ def parse_job_type(update: Update, context: CallbackContext) -> int:
     db_query(f"insert into post_templates (job_type, photo_id, caption) values ({new_id}, 'None', 'Шаблон пятидневки')", False)
     context.bot.send_message(chat_id=update.effective_chat.id, text="Готово!")
     return ConversationHandler.END
+
+
+def _chats_count(n: int) -> str:
+    if n % 10 == 1 and n % 100 != 11:
+        word = "чат"
+    elif n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        word = "чата"
+    else:
+        word = "чатов"
+    return f"{n} {word}"
+
+
+def types_menu():
+    rows = db_query(
+        """select jobs_types.id, jobs_types.type, count(distinct chats.id)
+            from jobs_types left join chats on chats.jobs_type = jobs_types.id
+            where jobs_types.id != 0
+            group by jobs_types.id, jobs_types.type
+            order by jobs_types.id"""
+    )
+    keyboard = [
+        [InlineKeyboardButton(f"{name} — {_chats_count(n)}", callback_data=f"t:{type_id}")]
+        for type_id, name, n in rows
+    ]
+    keyboard.append([InlineKeyboardButton("🚪 Удалить чат и выйти из него", callback_data="leave")])
+    keyboard.append([InlineKeyboardButton("Готово", callback_data="done")])
+    text = (
+        "<b>Пятидневки и чаты</b>\n\n"
+        "Одна пятидневка может идти в нескольких чатах сразу: стикер можно кинуть в любом из них, "
+        "таблица общая, закреп обновляется везде.\n\nВыбери пятидневку:"
+    )
+    return text, InlineKeyboardMarkup(keyboard)
+
+
+def chats_menu(job_type: int):
+    type_name = db_query(f"select type from jobs_types where id = {int(job_type)}")[0][0]
+    rows = db_query(
+        """select distinct on (chats.id) chats.id, chats.title, chats.jobs_type, jobs_types.type
+            from chats left join jobs_types on jobs_types.id = chats.jobs_type
+            order by chats.id"""
+    )
+    rows.sort(key=lambda r: (r[2] != job_type, (r[1] or "").lower()))
+
+    keyboard = []
+    for chat_id, title, chat_type, chat_type_name in rows:
+        title = title or str(chat_id)
+        if chat_type == job_type:
+            label = f"✅ {title}"
+        elif chat_type is None:
+            label = f"➕ {title}"
+        else:
+            label = f"🔁 {title} (сейчас: {chat_type_name})"
+        keyboard.append([InlineKeyboardButton(label, callback_data=f"c:{chat_id}")])
+    keyboard.append([
+        InlineKeyboardButton("⬅️ Назад", callback_data="back"),
+        InlineKeyboardButton("Готово", callback_data="done"),
+    ])
+
+    text = (
+        f"<b>Пятидневка «{escape(type_name)}»</b>\n\n"
+        "✅ — идёт в чате (нажми, чтобы убрать)\n"
+        "➕ — добавить в чат\n"
+        "🔁 — перенести чат из другой пятидневки\n\n"
+        "При добавлении в чат сразу закрепляется пост с текущей таблицей."
+    )
+    if not rows:
+        text += "\n\nНет чатов. Добавь бота в чат и сделай его админом."
+    return text, InlineKeyboardMarkup(keyboard)
+
+
+def _finish(query) -> int:
+    query.answer()
+    query.edit_message_text("Готово!")
+    return ConversationHandler.END
+
+
+def chats_pick_type(update: Update, context: CallbackContext) -> int:
+    query = update.callback_query
+    if query.data == "done":
+        return _finish(query)
+    if query.data == "leave":
+        query.answer()
+        text, markup = leave_menu()
+        query.edit_message_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+        return CHATS_LEAVE
+
+    job_type = int(query.data[2:])
+    context.user_data["chats_job_type"] = job_type
+    logger.info(f"@{update.effective_user.username} opened chats of job_type {job_type}")
+
+    query.answer()
+    text, markup = chats_menu(job_type)
+    query.edit_message_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+    return CHATS_TOGGLE
+
+
+def chats_toggle(update: Update, context: CallbackContext) -> int:
+    query = update.callback_query
+    if query.data == "done":
+        return _finish(query)
+    if query.data == "back":
+        query.answer()
+        text, markup = types_menu()
+        query.edit_message_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+        return CHATS_PICK_TYPE
+
+    job_type = int(context.user_data["chats_job_type"])
+    chat_id = int(query.data[2:])
+
+    if get_chat_type(chat_id) == job_type:
+        detach_chat(context, chat_id)
+        status = "Чат убран из пятидневки"
+    else:
+        status = attach_chat(context, chat_id, job_type)
+    logger.info(f"@{update.effective_user.username} toggled chat {chat_id} for job_type {job_type}: {status}")
+
+    query.answer(status, show_alert=False)
+    text, markup = chats_menu(job_type)
+    try:
+        query.edit_message_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+    except BadRequest as e:
+        logger.info(f"Chats menu not redrawn: {e}")
+    return CHATS_TOGGLE
+
+
+def leave_menu():
+    rows = db_query(
+        """select distinct on (chats.id) chats.id, chats.title, jobs_types.type
+            from chats left join jobs_types on jobs_types.id = chats.jobs_type
+            order by chats.id"""
+    )
+    rows.sort(key=lambda r: (r[1] or "").lower())
+    keyboard = [
+        [InlineKeyboardButton(f"🚪 {title or chat_id}" + (f" ({type_name})" if type_name else ""),
+                              callback_data=f"l:{chat_id}")]
+        for chat_id, title, type_name in rows
+    ]
+    keyboard.append([
+        InlineKeyboardButton("⬅️ Назад", callback_data="back"),
+        InlineKeyboardButton("Готово", callback_data="done"),
+    ])
+    text = "<b>Удалить чат</b>\n\nБот уберёт пятидневку из выбранного чата и выйдет из него."
+    if not rows:
+        text += "\n\nЧатов нет."
+    return text, InlineKeyboardMarkup(keyboard)
+
+
+def chats_leave(update: Update, context: CallbackContext) -> int:
+    query = update.callback_query
+    if query.data == "done":
+        return _finish(query)
+    if query.data == "back":
+        query.answer()
+        text, markup = types_menu()
+        query.edit_message_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+        return CHATS_PICK_TYPE
+
+    chat_id = int(query.data[2:])
+    detach_chat(context, chat_id)
+    db_query(f"delete from chats where id = {chat_id}; delete from jobs_posts where chat_id = {chat_id};", False)
+    try:
+        context.bot.leave_chat(chat_id)
+    except Exception as e:
+        logger.info(f"Could not leave chat {chat_id}: {e}")
+    logger.info(f"@{update.effective_user.username} removed chat {chat_id}")
+
+    query.answer("Чат удалён, бот вышел")
+    text, markup = leave_menu()
+    try:
+        query.edit_message_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+    except BadRequest as e:
+        logger.info(f"Leave menu not redrawn: {e}")
+    return CHATS_LEAVE

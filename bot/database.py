@@ -31,6 +31,7 @@ def clean_data(job):
         # whatever their order_number: their check-ins feed /stat and /stats.
         db_query(
             f"""delete from plus_data where date_part('day', now() - created) >= {JOB_DAYS_DURATION};
+                delete from jobs_posts where job_id in (select id from jobs where type = 0 and date_part('day', now() - created) >= {JOB_DAYS_DURATION});
                 delete from jobs_updates where job_id in (select id from jobs where type = 0 and date_part('day', now() - created) >= {JOB_DAYS_DURATION});
                 delete from jobs where type = 0 and date_part('day', now() - created) >= {JOB_DAYS_DURATION};""", False
         )
@@ -42,14 +43,15 @@ def clean_data(job):
 def get_effective_job(chat_id):
     """
     Input is the chat_id where the sticker is posted.
-    Output is chat_id and message_id where the job is posted as it could be in the channel.
+    Output is chat_id and message_id of the latest job post in this chat
+    (or in its parent channel), or None.
     """
     data = db_query(f"""
-        SELECT message_id, chat_id, child FROM jobs LEFT OUTER JOIN chats_connection ON jobs.chat_id=chats_connection.parent
-        WHERE id IN (
-            SELECT MAX(id) FROM jobs GROUP BY type
-        );
+        SELECT jp.chat_id, jp.message_id FROM jobs_posts jp JOIN jobs j ON j.id = jp.job_id
+        WHERE date_part('day', now() - j.created) < {JOB_DAYS_DURATION}
+          AND (jp.chat_id = {int(chat_id)}
+               OR jp.chat_id IN (SELECT parent FROM chats_connection WHERE child = {int(chat_id)}))
+        ORDER BY jp.job_id DESC, (jp.chat_id = {int(chat_id)}) DESC
+        LIMIT 1;
         """)
-    for (message_id, effective_chat_id, child) in data:
-        if chat_id == child or chat_id == effective_chat_id:
-            return (effective_chat_id, message_id)
+    return data[0] if data else None

@@ -14,6 +14,19 @@ from telegram import InputMediaPhoto
 
 logger = logging.getLogger(__name__)
 
+# Row layout expected by PostUpdater's on-demand branch: jobs.* (id, type, created, message_id,
+# chat_id, order_number), current day, user_id (0), is_caption.
+JOB_ROW_SQL = """select jobs.* , date_part('day', now()-created), 0, case when photo_id != 'None' then true else false end
+                    from jobs left join post_templates on job_type = type"""
+
+
+def rebuild_job(context: CallbackContext, job_id: int) -> None:
+    """Re-renders every pinned post of the job."""
+    rows = db_query(f"{JOB_ROW_SQL} where jobs.id = {int(job_id)}")
+    if rows:
+        PostUpdater(rows[0]).rebuild_message(context)
+
+
 class PostUpdater:
     """Class which applies updates to posts on demand or after sticker replies"""
     def __init__(self, update):
@@ -66,7 +79,8 @@ class PostUpdater:
                             from jobs left join jobs_updates 
                             on jobs.id=jobs_updates.job_id and user_id={self.user_id} and date_part('day', jobs_updates.created - jobs.created) = least(4, DATE_PART('day', now()-jobs.created) - 1)
                             left join stickers on stickers.text_id = '{message['sticker']['file_unique_id']}'
-                            where jobs.message_id = {self.job_message_id} and jobs.chat_id = {self.job_chat_id} and DATE_PART('day', now()-jobs.created) < {JOB_DAYS_DURATION}
+                            where jobs.id in (select job_id from jobs_posts where chat_id = {self.job_chat_id} and message_id = {self.job_message_id})
+                                and DATE_PART('day', now()-jobs.created) < {JOB_DAYS_DURATION}
                         group by jobs.id, jobs.created, DATE_PART('day', now()-jobs.created), type, order_number , stickers.id, power
                 """
                 )[0]
@@ -84,27 +98,9 @@ class PostUpdater:
         text = fill_template(text, self.order_number, self.start_date)
         text, work_today = self.get_posted_message(text)
 
-        try:
-            context.bot.edit_message_media(
-                chat_id=self.job_chat_id,
-                message_id=self.job_message_id,
-                media=InputMediaPhoto(
-                    media=photo_id,
-                    caption=text,
-                    parse_mode=ParseMode.HTML),
-            )
-        except Exception as e1:
-            logger.info(f"Edited job with id {self.job_id} with media FAILED: {e1}")
-            try:
-                context.bot.edit_message_text(
-                    text=text,
-                    chat_id=self.job_chat_id,
-                    message_id=self.job_message_id,
-                    parse_mode=ParseMode.HTML,
-                    disable_web_page_preview=True,
-                )
-            except Exception as e2:
-                logger.info(f"Edited job with id {self.job_id} with text FAILED: {e2}")
+        posts = db_query(f"select chat_id, message_id from jobs_posts where job_id = {self.job_id}")
+        for chat_id, message_id in posts:
+            self.edit_post(context, chat_id, message_id, photo_id, text)
 
 
         try:
@@ -140,6 +136,30 @@ class PostUpdater:
         except BadRequest as e:
             logger.info(f"Edited job with id {self.job_id} after ON DEMAND update FAILED: {e}")
 
+
+    def edit_post(self, context: CallbackContext, chat_id: int, message_id: int, photo_id: str, text: str) -> None:
+        """Edits one pinned post of the job. BadRequest 'message is not modified' is only logged."""
+        try:
+            context.bot.edit_message_media(
+                chat_id=chat_id,
+                message_id=message_id,
+                media=InputMediaPhoto(
+                    media=photo_id,
+                    caption=text,
+                    parse_mode=ParseMode.HTML),
+            )
+        except Exception as e1:
+            logger.info(f"Edited job with id {self.job_id} in chat {chat_id} with media FAILED: {e1}")
+            try:
+                context.bot.edit_message_text(
+                    text=text,
+                    chat_id=chat_id,
+                    message_id=message_id,
+                    parse_mode=ParseMode.HTML,
+                    disable_web_page_preview=True,
+                )
+            except Exception as e2:
+                logger.info(f"Edited job with id {self.job_id} in chat {chat_id} with text FAILED: {e2}")
 
     def get_emoji(self, work: int) -> str:
         if work >= 240:

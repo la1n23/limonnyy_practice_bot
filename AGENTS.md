@@ -55,6 +55,7 @@ Module map (all in `bot/`):
 | `responses.py` | In-memory cache of bot phrases |
 | `commands.py` | `/stat` and `/help` |
 | `chats_tracking.py` | Add/remove chats on bot join/leave |
+| `job_chats.py` | Attach/detach chats to a shared challenge |
 | `greeting.py` | Greets new chat members |
 | `unpin_channel_messages.py` | Unpins forwarded channel posts |
 | `telegraph_posting.py` | telegra.ph client for `/stat` output |
@@ -72,6 +73,16 @@ Module map (all in `bot/`):
    inserts a `jobs_updates` row, then calls `rebuild_message()` to edit the post.
 5. `refresh_posts_job` rebuilds all active posts daily (Mon–Sat) so date
    formatting and "day N" stay current.
+
+### One challenge in many chats (`jobs_posts`)
+All chats with the same `chats.jobs_type` share ONE challenge: one `jobs` row per week
+per type, one pinned post per chat in `jobs_posts (job_id, chat_id, message_id)`.
+A sticker in any of those chats is resolved through `jobs_posts` and
+`PostUpdater.rebuild_message()` edits every post of the job. `jobs.chat_id/message_id`
+keep only the first post (legacy). Chats are attached/detached in `/start` →
+«Пятидневки и чаты» (`job_chats.attach_chat` / `detach_chat`). Migration:
+`docker compose exec -T postgres psql -U practice_bot -d postgres < migrations/add_jobs_posts.sql`
+(also merges same-week duplicate jobs of one type).
 
 ### chats_connection (child → parent)
 Jobs are often posted to a **channel** (parent) while users practice in a linked

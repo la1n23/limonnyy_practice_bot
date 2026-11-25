@@ -83,7 +83,7 @@ def track_chats(update, context) -> None:
                 chat.title,
                 chat.id,
             )
-            db_query(f"delete from chats where id = {chat.id}", False)
+            db_query(f"delete from chats where id = {chat.id}; delete from jobs_posts where chat_id = {chat.id};", False)
     else:
         if not was_member and is_member:
             logger.info(
@@ -102,4 +102,4 @@ def track_chats(update, context) -> None:
                 chat.title,
                 chat.id,
             )
-            db_query(f"delete from chats where id = {chat.id}", False)
+            db_query(f"delete from chats where id = {chat.id}; delete from jobs_posts where chat_id = {chat.id};", False)

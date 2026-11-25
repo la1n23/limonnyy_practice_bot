@@ -11,18 +11,20 @@ from commands import stat, stats, help, mention_help, lemon_off, lemon_on, BotMe
 from comments import handle_comment
 from database import clean_data
 from direct_messages import (EDIT_TEMPLATE, PARSE_START, SAVE_TEMPLATE,
-                             PARSE_TYPE, PARSE_WHERE_TO_POST, PARSE_JOB_TYPE,
+                             PARSE_JOB_TYPE,
                              EDIT_RESPONSE_TYPE, PARSE_RESPONSE_TYPE, WRITE_RESPONSES,
                              ADD_STICKERS, EDIT_REMINDER, SAVE_REMINDER, SAVE_REMINDER_MESSAGE,
-                             cancel, edit_template, parse_start, parse_type, add_stickers,
-                             parse_where_to_post, start, save_template, parse_job_type,
+                             CHATS_PICK_TYPE, CHATS_TOGGLE, CHATS_LEAVE,
+                             chats_pick_type, chats_toggle, chats_leave,
+                             cancel, edit_template, parse_start, add_stickers,
+                             start, save_template, parse_job_type,
                              edit_response_type, parse_response_type, write_response,
                              edit_reminder_menu, save_reminder, save_reminder_message)
 from inline import inline_stat
 from plus_tracking import plus
 from post_scheduler import create_post_sc
 from responses import Responses
-from refresh_posts import refresh_posts_job
+from refresh_posts import refresh_posts, refresh_posts_job
 from sticker_tracking import stickers
 from telegraph_posting import TelegraphPost
 from reminder import reminder
@@ -56,13 +58,9 @@ def main() -> None:
         entry_points=[CommandHandler("start", start)],
         states={
             PARSE_START: [
-                CallbackQueryHandler(parse_start, pattern="add_stickers|add_job|job_type|edit_template|responses|rebuild|end|edit_reminder")
-            ],
-            PARSE_WHERE_TO_POST: [
-                CallbackQueryHandler(parse_where_to_post, pattern=r"-\d*")
+                CallbackQueryHandler(parse_start, pattern="chats_menu|add_stickers|add_job_type|edit_template|responses|rebuild|end|edit_reminder")
             ],
             ADD_STICKERS: [MessageHandler(Filters.all, add_stickers)],
-            PARSE_TYPE: [CallbackQueryHandler(parse_type, pattern=r"\d*")],
             EDIT_TEMPLATE: [CallbackQueryHandler(edit_template, pattern=r"\d*")],
             SAVE_TEMPLATE: [MessageHandler(Filters.all, save_template)],
             EDIT_RESPONSE_TYPE: [CallbackQueryHandler(edit_response_type, pattern=r"\d*")],
@@ -71,7 +69,10 @@ def main() -> None:
             PARSE_JOB_TYPE: [MessageHandler(Filters.text, parse_job_type)],
             EDIT_REMINDER: [CallbackQueryHandler(edit_reminder_menu, pattern="reminder_set|reminder_remove|reminder_edit_text")],
             SAVE_REMINDER: [MessageHandler(Filters.photo, save_reminder)],
-            SAVE_REMINDER_MESSAGE: [MessageHandler(Filters.text, save_reminder_message)]
+            SAVE_REMINDER_MESSAGE: [MessageHandler(Filters.text, save_reminder_message)],
+            CHATS_PICK_TYPE: [CallbackQueryHandler(chats_pick_type, pattern=r"^(t:-?\d+|leave|done)$")],
+            CHATS_TOGGLE: [CallbackQueryHandler(chats_toggle, pattern=r"^(c:-?\d+|back|done)$")],
+            CHATS_LEAVE: [CallbackQueryHandler(chats_leave, pattern=r"^(l:-?\d+|back|done)$")],
         },
         fallbacks=[CommandHandler("cancel", cancel)],
     )
@@ -145,6 +146,9 @@ def main() -> None:
 
     # Update posts every day except scheduled day of posting
     refresh_posts_job(jobs)
+
+    # Rebuild all active leaderboards once at startup (e.g. after merging chats into one challenge).
+    jobs.run_once(refresh_posts, 10)
 
     # Remind before the end of the day to post a sticker.
     reminder(jobs)
