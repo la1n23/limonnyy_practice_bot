@@ -22,6 +22,17 @@ All orchestration is through the Makefile. There is no test suite and no linter.
 
 `main.sh` runs `python bot/zensu_bot.py "$@"`, so `bot/` is the import root.
 
+## Server / deploy
+- Access: `ssh kali@151.242.191.13 -i ~/.ssh/serva`, project in `~/limonnyy_practice_bot`
+  (containers `limonnyy_practice_bot-bot-1`, `limonnyy_practice_bot-postgres-1`).
+- Deploy:
+  1. Backup: `docker compose exec -T postgres pg_dump -U practice_bot -d postgres > dump_<ts>.sql`
+     (`-T` avoids TTY `\r` in the dump).
+  2. `git pull --ff-only`
+  3. Apply new files from `migrations/`:
+     `docker compose exec -T postgres psql -U practice_bot -d postgres < migrations/<file>.sql`
+  4. `make rebuild`; check `docker compose logs bot --tail 100`.
+
 ## Environment
 `.env` at project root is required and gitignored. Must contain:
 - `TELEGRAM_TOKEN`
