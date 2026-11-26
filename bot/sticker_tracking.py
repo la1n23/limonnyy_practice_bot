@@ -3,6 +3,7 @@ from datetime import datetime
 from bot_functions import bot_message_to_chat
 from database import db_query
 from post_updater import PostUpdater
+from access import check_level_reward
 from telegram import ParseMode
 
 import logging
@@ -45,6 +46,7 @@ def stickers(update, context):
         )
 
         upd.rebuild_message(context)
+        check_level_reward(context, upd)
 
 
 def update_users(data):

@@ -5,6 +5,7 @@ from telegram import ParseMode, Update
 from telegram.ext import CallbackContext
 from telegram.error import BadRequest
 
+from access import get_max_levels, second_floor_chat_id
 from bot_functions import bot_message_to_chat, fill_template, minutes_to_hours, get_user_levels
 from constants import EM_TRUE, EM_FAIL, EM_FALSE, EM_WEEKEND, JOB_DAYS_DURATION, USERS, TRUNCATE_LENGTH, DROWN_AFTER, CHECKIN_REPLY_DELETE
 from database import db_query, get_effective_job
@@ -96,11 +97,21 @@ class PostUpdater:
             f"select photo_id, caption from post_templates where job_type = {self.job_type}"
         )[0]
         text = fill_template(text, self.order_number, self.start_date)
-        text, work_today = self.get_posted_message(text)
-
         posts = db_query(f"select chat_id, message_id from jobs_posts where job_id = {self.job_id}")
+        floor_id = second_floor_chat_id()
+        floor_levels = get_max_levels() if any(chat_id == floor_id for chat_id, _ in posts) else {}
+        text, users, work_today = self.get_posted_message(text)
         for chat_id, message_id in posts:
-            self.edit_post(context, chat_id, message_id, photo_id, text)
+            if chat_id == floor_id:
+                floor_users = [
+                    (user_id, name, floor_levels[user_id], phrase, total, drowned)
+                    for user_id, name, level, phrase, total, drowned in users
+                    if user_id in floor_levels
+                ]
+                post_text = self.format_leaderboard(text, floor_users)
+            else:
+                post_text = self.format_leaderboard(text, users)
+            self.edit_post(context, chat_id, message_id, photo_id, post_text)
 
 
         try:
@@ -189,7 +200,7 @@ class PostUpdater:
         else:
             return string
 
-    def get_posted_message(self, text: str) -> None:
+    def get_posted_message(self, text: str):
         # Collecting data about current job progress
         query = db_query(
             f"""select user_id, first_name, total, d0, d1, d2, d3, d4, d5, d6
@@ -199,9 +210,10 @@ class PostUpdater:
                                             , sum(case when sday = 4 then power else 0 end) d4, sum(case when sday = 5 then power else 0 end) d5
                                             , sum(case when sday = 6 then power else 0 end) d6, sum(power) total
                         from
-                            (select user_id, date_part('day', jobs_updates.created - jobs.created) as sday, sticker_id
+                            (select user_id, date_part('day', jobs_updates.created - jobs.created) as sday, coalesce(jobs_updates.duration_minutes, stickers.power) as power
                             from jobs_updates join jobs on jobs.id = jobs_updates.job_id
-                            where job_id = {self.job_id}) t join stickers on stickers.id = t.sticker_id
+                            left join stickers on stickers.id = jobs_updates.sticker_id
+                            where job_id = {self.job_id} and (stickers.id is not null or jobs_updates.duration_minutes is not null)) t
                         group by user_id) t 
                         join users on users.id=t.user_id 
                         order by total desc
@@ -218,6 +230,7 @@ class PostUpdater:
         for user_id, user_firstname, total, *days in query:
             is_first_fail = True
             weekends = 0
+            work_user_today = 0
             # chr(8206) is a mark to keep text format left to right
             name_phrase = (
                     f'{chr(8206)}<a href="tg://user?id={user_id}">{self.truncate(user_firstname, TRUNCATE_LENGTH)}</a>'
@@ -257,25 +270,18 @@ class PostUpdater:
                 # Today is a weekday.
                 phrase += f" ✨<code>{minutes_to_hours(weekends)}</code>"
 
-            try:
-                level = f"💫<code>{user_levels[user_id]}</code>"
-            except:
-                level = f"💫<code>0</code>"
-            if is_first_fail:
-                drowned = False
-            else:
-                drowned = True
-            users.append((name_phrase, level, phrase, total, drowned))
+            users.append((user_id, name_phrase, user_levels.get(user_id, 0), phrase, total, not is_first_fail))
 
         # Double sort: users without a missed weekday on top, struck-out (drowned) users
         # below them; each part is ordered by total time, most first.
-        users.sort(key=lambda u: (u[4], -u[3]))
+        users.sort(key=lambda user: (user[5], -user[4]))
+        return text, users, work_today
 
-        added_text = str()
-        i = 0
+    def format_leaderboard(self, text: str, users) -> str:
+        added_text = ""
 
-        for i, (name_phrase, level, phrase, total, drowned) in enumerate(users):
-            num = i+1
+        for num, (_, name_phrase, level, phrase, total, drowned) in enumerate(users, start=1):
+            level = f"💫<code>{level}</code>"
             if num <= DROWN_AFTER:
                 if drowned:
                     added_text += f"{num}. <s>{name_phrase}</s>{level}\n{phrase}\n\n"
@@ -288,6 +294,4 @@ class PostUpdater:
                     added_text += ', '
                 added_text += self.render_drowned(name_phrase, total, drowned)
 
-        text += "\n\n" + added_text
-
-        return text, work_today
+        return text + "\n\n" + added_text

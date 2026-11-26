@@ -5,7 +5,7 @@ Telegram bot that runs "пятидневка" (5-day practice) challenges. Users
 pinned post with duration stickers; the bot sums time, tracks streaks, and edits
 the pinned leaderboard post in real time. UI and user-facing text are Russian.
 
-Stack: Python 3.8 + `python-telegram-bot` v13.6 (legacy API) + PostgreSQL 17 +
+Stack: Python 3.8 + `python-telegram-bot` v13.15 (legacy API) + PostgreSQL 17 +
 Docker Compose. No framework, no ORM, no migrations tool (raw SQL files run by hand).
 
 ## Commands
@@ -67,6 +67,7 @@ Module map (all in `bot/`):
 | `commands.py` | `/stat` and `/help` |
 | `chats_tracking.py` | Add/remove chats on bot join/leave |
 | `job_chats.py` | Attach/detach chats to a shared challenge |
+| `access.py` | Level 1 reward, `/access` personal join-request link to the second floor (`settings.second_floor_chat_id`), approves only the link owner |
 | `greeting.py` | Greets new chat members |
 | `unpin_channel_messages.py` | Unpins forwarded channel posts |
 | `telegraph_posting.py` | telegra.ph client for `/stat` output |
@@ -141,7 +142,7 @@ Defined in `constants.py` and `post_scheduler.py`:
 ## Conventions & gotchas
 - **Import pattern**: relative imports only — `from database import db_query`,
   never `from bot.database`. Works because `bot/` is on `sys.path`.
-- **Legacy library**: `python-telegram-bot` v13.6. Handlers are plain callables
+- **Legacy library**: `python-telegram-bot` v13.15. Handlers are plain callables
   registered on `Updater.dispatcher`; do not use v20+ `Application`/async patterns.
 - Message text is built with `ParseMode.HTML`; `chr(8206)` (LTR mark) is used to
   keep right-to-left/emoji ordering stable. `fill_template()` renders `#N`/`№N`

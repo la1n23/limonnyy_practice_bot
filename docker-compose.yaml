@@ -16,6 +16,10 @@ services:
     restart: always
     env_file:
       - .env
+    ports:
+      - "${TIMER_BIND:-127.0.0.1:8080}:8080"
+    volumes:
+      - timer_certificates:/timer-tls:ro
     depends_on:
       - postgres
   pgadmin:
@@ -26,3 +30,7 @@ services:
         PGADMIN_DEFAULT_PASSWORD: letsl0velain
       #ports:
       #  - 5050:80
+
+volumes:
+  timer_certificates:
+    name: limonnyy_timer_certificates

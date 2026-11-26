@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#131914">
+  <title>Таймер медитации</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="timer">
+    <header><h1>Таймер медитации</h1></header>
+    <div class="dial" id="dial">
+      <div class="dial-inner">
+        <form id="duration" aria-label="Длительность медитации">
+          <div class="time-unit">
+            <label for="hours">Часы</label>
+            <div class="stepper">
+              <button type="button" data-field="hours" data-step="-1" aria-label="Уменьшить часы">−</button>
+              <input id="hours" type="number" inputmode="numeric" min="0" max="4" value="0" required>
+              <button type="button" data-field="hours" data-step="1" aria-label="Увеличить часы">+</button>
+            </div>
+          </div>
+          <div class="time-unit">
+            <label for="minutes">Минуты</label>
+            <div class="stepper">
+              <button type="button" data-field="minutes" data-step="-1" aria-label="Уменьшить минуты">−</button>
+              <input id="minutes" type="number" inputmode="numeric" min="0" max="59" value="15" required>
+              <button type="button" data-field="minutes" data-step="1" aria-label="Увеличить минуты">+</button>
+            </div>
+          </div>
+        </form>
+        <div id="countdown" hidden>
+          <div id="clock" role="timer" aria-live="off"></div>
+          <div id="dial-label">осталось</div>
+        </div>
+      </div>
+    </div>
+    <section class="controls" aria-label="Управление таймером">
+      <div id="presets" aria-label="Быстрый выбор длительности">
+        <button type="button" data-minutes="5" aria-pressed="false">5 мин</button>
+        <button type="button" data-minutes="15" aria-pressed="true">15 мин</button>
+        <button type="button" data-minutes="30" aria-pressed="false">30 мин</button>
+      </div>
+      <p id="status" role="status"></p>
+      <button type="submit" class="primary" form="duration" id="start" disabled>Начать</button>
+      <button type="button" class="primary secondary" id="cancel" hidden>Отменить</button>
+      <button type="button" class="primary" id="again" hidden>Новая медитация</button>
+      <button type="button" id="sound" aria-pressed="true">Звук включён</button>
+    </section>
+    <audio id="bell" src="/bell.mp3" preload="auto"></audio>
+  </main>
+</body>
+</html>

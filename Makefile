@@ -20,3 +20,10 @@ rebuild:
 	docker compose up bot -d --build
 restart:
 	docker compose restart bot
+
+export TIMER_IP TIMER_PORT
+
+.PHONY: enable-timer disable-timer
+enable-timer disable-timer:
+	python3 scripts/timer_config.py $@
+	docker compose up -d --build --no-deps bot

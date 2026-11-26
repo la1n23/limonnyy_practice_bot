@@ -12,6 +12,7 @@ from comments import memes_enabled, set_memes_enabled
 from constants import TRUNCATE_LENGTH
 from database import db_query
 from telegraph_posting import TelegraphPost
+from timer_web import timer_url
 
 logger = logging.getLogger(__name__)
 
@@ -22,15 +23,27 @@ HELP_TEXT = ("Отмечайся каждый день <a href = 'https://t.me/a
              "За день можно отмечаться несколько раз, время суммируется. "
              "Участие в пятидневке в выходные дни по желанию, однако время тоже засчитывается.\n\n"
              "После отметки ответь комментарием на свой стикер — команда /stat покажет все комментарии к каждой отметке.\n\n"
-             "{meme_line} Не хочешь мемов — /lemon_off, вернуть их — /lemon_on.")
+             "{meme_line} Не хочешь мемов — /lemon_off, вернуть их — /lemon_on.\n\n"
+             "<b>Второй этаж</b>\n"
+             "Чтобы получить первый уровень, отмечайся все пять будних дней одной пятидневки. "
+             "С первого уровня доступен второй этаж. "
+             "Напиши мне <code>/access</code> <a href=\"https://t.me/{bot_username}?start=access\">в личку</a>, "
+             "и я пришлю персональную одноразовую ссылку. Открой её и отправь заявку на вступление.")
 
 MEME_LINE = "За отчёт я дарю мем."
 
 
-def help_text(user_id) -> str:
+def help_text(user_id, bot_username: str) -> str:
     """Help text for this user: the meme promise is struck out when memes are off."""
     meme_line = MEME_LINE if user_id is None or memes_enabled(user_id) else f"<s>{MEME_LINE}</s>"
-    return HELP_TEXT.format(meme_line=meme_line)
+    bot_username = escape(bot_username)
+    timer_help = (
+        f'<a href="https://t.me/{bot_username}?start=timer">Открой таймер</a> или напиши <code>/timer</code> в личку. '
+        "Выбери от 1 минуты до 4 часов. По завершении время добавится в пятидневку."
+        if timer_url()
+        else "Mini App с таймером медитации временно отключён."
+    )
+    return HELP_TEXT.format(meme_line=meme_line, bot_username=bot_username) + f"\n\n<b>Таймер медитации</b>\n{timer_help}"
 
 COMMANDS_TEXT = (
     "<b>Доступные команды:</b>\n"
@@ -39,6 +52,8 @@ COMMANDS_TEXT = (
     "<code>/stats</code> — статистика всех участников\n"
     "<code>/lemon_off</code> — не присылать мне мемы за отчёт\n"
     "<code>/lemon_on</code> — снова присылать мемы\n"
+    "<code>/timer</code> — таймер медитации\n"
+    "<code>/access</code> — ссылка на второй этаж (с первого уровня, в личке боту)\n"
     "<code>/start</code> — меню (для админов)"
 )
 
@@ -65,7 +80,7 @@ class BotMentionFilter(MessageFilter):
 def help(update: Update, context: CallbackContext) -> int:
     user = update.effective_user
     context.bot.send_message(chat_id = update.effective_message.chat_id,
-                            text = help_text(user.id if user else None),
+                            text = help_text(user.id if user else None, context.bot.username),
                             parse_mode = ParseMode.HTML,
                             disable_web_page_preview = True)
 
@@ -73,7 +88,7 @@ def help(update: Update, context: CallbackContext) -> int:
 def mention_help(update: Update, context: CallbackContext) -> int:
     user = update.effective_user
     context.bot.send_message(chat_id = update.effective_message.chat_id,
-                            text = f"{help_text(user.id if user else None)}\n\n{COMMANDS_TEXT}",
+                            text = f"{help_text(user.id if user else None, context.bot.username)}\n\n{COMMANDS_TEXT}",
                             parse_mode = ParseMode.HTML,
                             disable_web_page_preview = True)
     logger.info(f"Sent help after mention in chat id {update.effective_message.chat_id}")
@@ -145,14 +160,14 @@ def get_stat(update: Update) -> str:
                     jobs_types."type",
                     MAX(jobs_types.id) AS types_id,
                     jobs.id,
-                    SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 0 THEN power ELSE 0 END) d0,
-                    SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 1 THEN power ELSE 0 END) d1,
-                    SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 2 THEN power ELSE 0 END) d2,
-                    SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 3 THEN power ELSE 0 END) d3,
-                    SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 4 THEN power ELSE 0 END) d4,
-                    SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 5 THEN power ELSE 0 END) d5,
-                    SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 6 THEN power ELSE 0 END) d6,
-                    SUM(COALESCE(stickers.power, 15 * power(2,(sticker_id-1)%5))) AS summ
+                    SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 0 THEN COALESCE(jobs_updates.duration_minutes, stickers.power) ELSE 0 END) d0,
+                    SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 1 THEN COALESCE(jobs_updates.duration_minutes, stickers.power) ELSE 0 END) d1,
+                    SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 2 THEN COALESCE(jobs_updates.duration_minutes, stickers.power) ELSE 0 END) d2,
+                    SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 3 THEN COALESCE(jobs_updates.duration_minutes, stickers.power) ELSE 0 END) d3,
+                    SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 4 THEN COALESCE(jobs_updates.duration_minutes, stickers.power) ELSE 0 END) d4,
+                    SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 5 THEN COALESCE(jobs_updates.duration_minutes, stickers.power) ELSE 0 END) d5,
+                    SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 6 THEN COALESCE(jobs_updates.duration_minutes, stickers.power) ELSE 0 END) d6,
+                    SUM(COALESCE(jobs_updates.duration_minutes, stickers.power, 15 * power(2,(sticker_id-1)%5))) AS summ
                 FROM jobs_types
                     LEFT JOIN jobs ON jobs.type = jobs_types.id
                     LEFT JOIN jobs_updates on jobs.id = jobs_updates.job_id AND user_id = {user_id}
@@ -172,14 +187,15 @@ def get_stat(update: Update) -> str:
             jobs.created,
             jobs_updates.created,
             DATE_PART('day', jobs_updates.created - jobs.created) AS day,
-            COALESCE(stickers.power, 15 * power(2, (jobs_updates.sticker_id - 1) % 5))::INTEGER AS power,
-            jobs_comments.text AS comment_text
+            COALESCE(jobs_updates.duration_minutes, stickers.power, 15 * power(2, (jobs_updates.sticker_id - 1) % 5))::INTEGER AS power,
+            COALESCE(practice_timers.report, jobs_comments.text) AS comment_text
         FROM jobs_updates
         JOIN jobs ON jobs.id = jobs_updates.job_id
         JOIN jobs_types ON jobs_types.id = jobs.type
         LEFT JOIN stickers ON stickers.id = jobs_updates.sticker_id
         LEFT JOIN jobs_comments ON jobs_comments.chat_id = jobs_updates.chat_id
             AND jobs_comments.sticker_message_id = jobs_updates.message_id
+        LEFT JOIN practice_timers ON practice_timers.id = jobs_updates.timer_id
         WHERE jobs_updates.user_id = {user_id}
             AND jobs.type != 0
         ORDER BY jobs.created DESC, jobs.id DESC, jobs_updates.created DESC
@@ -281,18 +297,18 @@ def get_stats() -> str:
                 jobs.id AS job_id,
                 jobs_updates.user_id,
                 SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 0
-                         THEN COALESCE(stickers.power, 0) ELSE 0 END) AS d0,
+                         THEN COALESCE(jobs_updates.duration_minutes, stickers.power, 0) ELSE 0 END) AS d0,
                 SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 1
-                         THEN COALESCE(stickers.power, 0) ELSE 0 END) AS d1,
+                         THEN COALESCE(jobs_updates.duration_minutes, stickers.power, 0) ELSE 0 END) AS d1,
                 SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 2
-                         THEN COALESCE(stickers.power, 0) ELSE 0 END) AS d2,
+                         THEN COALESCE(jobs_updates.duration_minutes, stickers.power, 0) ELSE 0 END) AS d2,
                 SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 3
-                         THEN COALESCE(stickers.power, 0) ELSE 0 END) AS d3,
+                         THEN COALESCE(jobs_updates.duration_minutes, stickers.power, 0) ELSE 0 END) AS d3,
                 SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) = 4
-                         THEN COALESCE(stickers.power, 0) ELSE 0 END) AS d4,
+                         THEN COALESCE(jobs_updates.duration_minutes, stickers.power, 0) ELSE 0 END) AS d4,
                 SUM(CASE WHEN DATE_PART('day', jobs_updates.created - jobs.created) >= 5
                          THEN 1 ELSE 0 END) AS weekend,
-                SUM(COALESCE(stickers.power, 15 * power(2,(sticker_id-1)%5))) AS total
+                SUM(COALESCE(jobs_updates.duration_minutes, stickers.power, 15 * power(2,(sticker_id-1)%5))) AS total
             FROM jobs_updates
                 JOIN jobs ON jobs.id = jobs_updates.job_id
                 LEFT JOIN stickers ON stickers.id = jobs_updates.sticker_id

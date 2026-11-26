@@ -55,3 +55,20 @@ def get_effective_job(chat_id):
         LIMIT 1;
         """)
     return data[0] if data else None
+
+
+def get_setting(key: str):
+    rows = db_query(f"select value from settings where key = '{key}'")
+    return rows[0][0] if rows else None
+
+
+def set_setting(key: str, value) -> None:
+    if value is None:
+        db_query(f"delete from settings where key = '{key}'", False)
+        return
+    value = str(value).replace("'", "''")
+    db_query(
+        f"""insert into settings (key, value) values ('{key}', '{value}')
+            on conflict (key) do update set value = excluded.value""",
+        False,
+    )

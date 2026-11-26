@@ -2,10 +2,14 @@ import logging
 import os
 import sys
 
-from telegram.ext import (CallbackQueryHandler, ChatMemberHandler,
+from telegram import Update
+from telegram.ext import (CallbackQueryHandler, ChatJoinRequestHandler, ChatMemberHandler,
                           CommandHandler, ConversationHandler, Filters,
                           MessageHandler, Updater, InlineQueryHandler)
 
+from access import access, handle_join_request
+from practice_timer import process_timers
+from timer_web import start_timer_web, timer_command, timer_enabled
 from chats_tracking import track_chats
 from commands import stat, stats, help, mention_help, lemon_off, lemon_on, BotMentionFilter
 from comments import handle_comment
@@ -14,8 +18,8 @@ from direct_messages import (EDIT_TEMPLATE, PARSE_START, SAVE_TEMPLATE,
                              PARSE_JOB_TYPE,
                              EDIT_RESPONSE_TYPE, PARSE_RESPONSE_TYPE, WRITE_RESPONSES,
                              ADD_STICKERS, EDIT_REMINDER, SAVE_REMINDER, SAVE_REMINDER_MESSAGE,
-                             CHATS_PICK_TYPE, CHATS_TOGGLE, CHATS_LEAVE,
-                             chats_pick_type, chats_toggle, chats_leave,
+                             CHATS_PICK_TYPE, CHATS_TOGGLE, CHATS_LEAVE, CHATS_FLOOR,
+                             chats_pick_type, chats_toggle, chats_leave, chats_floor,
                              cancel, edit_template, parse_start, add_stickers,
                              start, save_template, parse_job_type,
                              edit_response_type, parse_response_type, write_response,
@@ -58,7 +62,7 @@ def main() -> None:
         entry_points=[CommandHandler("start", start)],
         states={
             PARSE_START: [
-                CallbackQueryHandler(parse_start, pattern="chats_menu|add_stickers|add_job_type|edit_template|responses|rebuild|end|edit_reminder")
+                CallbackQueryHandler(parse_start, pattern="timer|access|floor|chats_menu|add_stickers|add_job_type|edit_template|responses|rebuild|end|edit_reminder")
             ],
             ADD_STICKERS: [MessageHandler(Filters.all, add_stickers)],
             EDIT_TEMPLATE: [CallbackQueryHandler(edit_template, pattern=r"\d*")],
@@ -73,9 +77,13 @@ def main() -> None:
             CHATS_PICK_TYPE: [CallbackQueryHandler(chats_pick_type, pattern=r"^(t:-?\d+|leave|done)$")],
             CHATS_TOGGLE: [CallbackQueryHandler(chats_toggle, pattern=r"^(c:-?\d+|back|done)$")],
             CHATS_LEAVE: [CallbackQueryHandler(chats_leave, pattern=r"^(l:-?\d+|back|done)$")],
+            CHATS_FLOOR: [CallbackQueryHandler(chats_floor, pattern=r"^(f:-?\d+|back|done)$")],
         },
         fallbacks=[CommandHandler("cancel", cancel)],
     )
+
+    dispatcher.add_handler(CommandHandler("access", access))
+    dispatcher.add_handler(CommandHandler("timer", timer_command))
 
     # Creates direct_messages handler
     dispatcher.add_handler(conv_handler)
@@ -97,6 +105,8 @@ def main() -> None:
 
     stats_handler = CommandHandler("stats", stats)
     dispatcher.add_handler(stats_handler)
+
+    dispatcher.add_handler(ChatJoinRequestHandler(handle_join_request))
 
     help_handler = CommandHandler("help", help)
     dispatcher.add_handler(help_handler)
@@ -134,9 +144,12 @@ def main() -> None:
     TelegraphPost.login()
 
     # Start the Bot
-    updater.start_polling()
+    updater.start_polling(allowed_updates=Update.ALL_TYPES)
 
     jobs = updater.job_queue
+    if timer_enabled():
+        start_timer_web()
+        jobs.run_repeating(process_timers, interval=3, first=1, name="practice_timers")
 
     # Schedule a post every 5 days.
     create_post_sc(jobs)

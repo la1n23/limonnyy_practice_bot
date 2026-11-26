@@ -8,6 +8,7 @@ from telegram.ext import CallbackContext
 
 from constants import COMMENT_INVITE, COMMENT_INVITE_MEME
 from database import db_query
+from practice_timer import save_timer_report
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +84,9 @@ def handle_comment(update: Update, context: CallbackContext) -> None:
         f"where chat_id = {chat_id} and sticker_message_id = {reply.message_id}"
     )
     if not rows:
+        if (reply.from_user and reply.from_user.id == context.bot.id and update.effective_user
+                and save_timer_report(chat_id, reply.message_id, update.effective_user.id, text)):
+            message.reply_text("Отчёт сохранён.")
         return
 
     prompt_message_id, user_id, job_id, day, sticker_id, sticker_message_id = rows[0]

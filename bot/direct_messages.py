@@ -7,10 +7,12 @@ from telegram.ext import CallbackContext, ConversationHandler
 from telegram.error import BadRequest
 
 from constants import DEFAULT_REMINDER_MESSAGE
-from database import db_query
+from database import db_query, set_setting
+from access import SECOND_FLOOR_KEY, access_text, second_floor_chat_id
 from job_chats import attach_chat, detach_chat, get_chat_type
 from refresh_posts import refresh_posts
 from responses import Responses
+from timer_web import timer_command, timer_url
 
 #These constants provided to zensu_bot conv_handler
 (
@@ -27,8 +29,9 @@ from responses import Responses
     SAVE_REMINDER_MESSAGE,
     CHATS_PICK_TYPE,
     CHATS_TOGGLE,
-    CHATS_LEAVE
-) = range(14)
+    CHATS_LEAVE,
+    CHATS_FLOOR
+) = range(15)
 
 # Response types the bot actually shows and what each one is for.
 RESPONSE_TYPES = {
@@ -62,11 +65,29 @@ def start(update: Update, context: CallbackContext) -> int:
         f"@{update.effective_user.username}, {update.effective_user.first_name} started bot"
     )
 
-    admins = db_query(f"select id from users where is_admin = True")
-    admins = {x[0] for x in admins}
+    if context.args and context.args[0] == "timer":
+        timer_command(update, context)
+        return ConversationHandler.END
 
-    if update.effective_user.id in admins:
+    # Deep link t.me/<bot>?start=access from the level 1 congratulation.
+    if context.args and context.args[0] == "access":
+        text = access_text(context, update.effective_user.id, update.effective_chat.type == "private")
+        update.message.reply_text(text, disable_web_page_preview=True)
+        return ConversationHandler.END
+
+    update.message.reply_text("Что сделать?", reply_markup=start_menu(update.effective_user.id))
+    return PARSE_START
+
+
+def is_admin(user_id: int) -> bool:
+    return bool(db_query(f"select 1 from users where id = {int(user_id)} and is_admin = true"))
+
+
+def start_menu(user_id: int):
+    if is_admin(user_id):
         reply_keyboard = [
+            [InlineKeyboardButton("Доступ на второй этаж (/access)", callback_data="access")],
+            [InlineKeyboardButton("Настроить второй этаж", callback_data="floor")],
             [InlineKeyboardButton("Пятидневки и чаты", callback_data="chats_menu")],
             [InlineKeyboardButton("Добавить стикеры", callback_data="add_stickers")],
             [InlineKeyboardButton("Добавить тип пятидневки", callback_data="add_job_type")],
@@ -78,19 +99,35 @@ def start(update: Update, context: CallbackContext) -> int:
         ]
     else:
         reply_keyboard = [
+            [InlineKeyboardButton("Доступ на второй этаж (/access)", callback_data="access")],
             [InlineKeyboardButton("Я не дзендзи. Пойти нахуй", callback_data="end")]
         ]
 
-    reply_markup = InlineKeyboardMarkup(reply_keyboard)
-
-    update.message.reply_text("Что сделать?", reply_markup=reply_markup)
-
-    return PARSE_START
+    timer_label = "Таймер медитации · Mini App" if timer_url() else "Таймер медитации · временно отключён"
+    reply_keyboard.insert(0, [InlineKeyboardButton(timer_label, callback_data="timer")])
+    return InlineKeyboardMarkup(reply_keyboard)
 
 
 def parse_start(update: Update, context: CallbackContext) -> int:
     logger.info(f"@{update.effective_user.username}, {update.effective_user.first_name} parse_start")
     query = update.callback_query
+    if query.data == "timer":
+        query.answer()
+        timer_command(update, context)
+        return PARSE_START
+    if query.data == "access":
+        query.answer()
+        text = access_text(context, update.effective_user.id, update.effective_chat.type == "private")
+        query.edit_message_text(text, disable_web_page_preview=True)
+        return ConversationHandler.END
+    if query.data == "floor":
+        if not is_admin(update.effective_user.id):
+            query.answer("Настройка доступна только администраторам.", show_alert=True)
+            return ConversationHandler.END
+        query.answer()
+        text, markup = floor_menu()
+        query.edit_message_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+        return CHATS_FLOOR
     if query.data == "chats_menu":
         query.answer()
         text, markup = types_menu()
@@ -562,3 +599,54 @@ def chats_leave(update: Update, context: CallbackContext) -> int:
     except BadRequest as e:
         logger.info(f"Leave menu not redrawn: {e}")
     return CHATS_LEAVE
+
+
+def floor_menu():
+    current = second_floor_chat_id()
+    rows = db_query(
+        """select distinct on (chats.id) chats.id, chats.title from chats order by chats.id"""
+    )
+    rows.sort(key=lambda r: (r[1] or "").lower())
+    keyboard = [
+        [InlineKeyboardButton(("✅ " if chat_id == current else "") + (title or str(chat_id)),
+                              callback_data=f"f:{chat_id}")]
+        for chat_id, title in rows
+    ]
+    keyboard.append([InlineKeyboardButton("🚫 Без второго этажа", callback_data="f:0")])
+    keyboard.append([
+        InlineKeyboardButton("⬅️ Назад", callback_data="back"),
+        InlineKeyboardButton("Готово", callback_data="done"),
+    ])
+    text = (
+        "<b>Второй этаж</b>\n\n"
+        "Чат, куда пускают с первого уровня. По /access бот выдаёт личную одноразовую "
+        "ссылку-приглашение — для этого бот должен быть админом с правом приглашать по ссылке.\n\n"
+        "Выбери чат:"
+    )
+    return text, InlineKeyboardMarkup(keyboard)
+
+
+def chats_floor(update: Update, context: CallbackContext) -> int:
+    query = update.callback_query
+    user_id = update.effective_user.id
+    if not is_admin(user_id):
+        query.answer("Настройка доступна только администраторам.", show_alert=True)
+        return ConversationHandler.END
+    if query.data == "done":
+        return _finish(query)
+    if query.data == "back":
+        query.answer()
+        query.edit_message_text("Что сделать?", reply_markup=start_menu(user_id))
+        return PARSE_START
+
+    chat_id = int(query.data[2:])
+    set_setting(SECOND_FLOOR_KEY, chat_id or None)
+    logger.info(f"@{update.effective_user.username} set second floor to {chat_id}")
+
+    query.answer("Второй этаж сохранён" if chat_id else "Второй этаж отключён")
+    text, markup = floor_menu()
+    try:
+        query.edit_message_text(text, reply_markup=markup, parse_mode=ParseMode.HTML)
+    except BadRequest as e:
+        logger.info(f"Floor menu not redrawn: {e}")
+    return CHATS_FLOOR
