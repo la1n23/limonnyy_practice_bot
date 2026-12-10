@@ -3,7 +3,8 @@ from datetime import datetime
 from bot_functions import bot_message_to_chat
 from database import db_query
 from post_updater import PostUpdater
-from access import check_level_reward
+from access import check_level_reward, user_max_level
+from level_tags import set_level_tag, tag_chat_ids
 from telegram import ParseMode
 
 import logging
@@ -39,6 +40,9 @@ def stickers(update, context):
         logger.info(f"user_id {upd.user_id} job_id {upd.job_id} sticker_id {upd.sticker_id} update_users")
         # Creating new users if they do not exist or updating old users
         update_users(upd)
+        # A normal five-day challenge can only be completed on day five.
+        track_level = bool(upd.job_type) and int(upd.cur_day) == 4
+        previous_level = user_max_level(upd.user_id) if track_level else 0
         # Inserting new job_update
         db_query(
             f"insert into jobs_updates (user_id, job_id, sticker_id, message_id, chat_id) values ({upd.user_id}, {upd.job_id}, {upd.sticker_id}, {upd.message_id_user_reply}, {upd.chat_id_user_reply})",
@@ -47,6 +51,11 @@ def stickers(update, context):
 
         upd.rebuild_message(context)
         check_level_reward(context, upd)
+        if track_level:
+            level = user_max_level(upd.user_id)
+            if level > previous_level:
+                for chat_id in tag_chat_ids() | {upd.chat_id_user_reply}:
+                    set_level_tag(context.bot, chat_id, upd.user_id, level)
 
 
 def update_users(data):
