@@ -4,7 +4,7 @@ import sys
 
 from telegram import Update
 from telegram.ext import (CallbackQueryHandler, ChatJoinRequestHandler, ChatMemberHandler,
-                          CommandHandler, ConversationHandler, Filters,
+                          CommandHandler, ConversationHandler, ExtBot, Filters,
                           MessageHandler, Updater, InlineQueryHandler)
 
 from access import access, handle_join_request
@@ -30,6 +30,7 @@ from post_scheduler import create_post_sc
 from responses import Responses
 from refresh_posts import refresh_posts, refresh_posts_job
 from sticker_tracking import stickers
+from telegram_compat import TelegramRequest
 from telegraph_posting import TelegraphPost
 from reminder import reminder
 from greeting import greet_chat_members
@@ -50,8 +51,8 @@ logger = logging.getLogger(__name__)
 def main() -> None:
     """Run the bot."""
 
-    # Create the Updater and pass it your bot's token.
-    updater = Updater(TELEGRAM_TOKEN)
+    bot = ExtBot(TELEGRAM_TOKEN, request=TelegramRequest(con_pool_size=8))
+    updater = Updater(bot=bot)
 
     # Get the dispatcher to register handlers
     dispatcher = updater.dispatcher

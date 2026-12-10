@@ -21,6 +21,24 @@ rebuild:
 restart:
 	docker compose restart bot
 
+DEPLOY_HOST ?= kali@151.242.191.13
+DEPLOY_KEY ?= $(HOME)/.ssh/serva
+
+.PHONY: deploy
+# Deploy the pushed branch. Apply any required SQL migrations separately.
+deploy:
+	ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=10 -i "$(DEPLOY_KEY)" "$(DEPLOY_HOST)" 'set -eu; \
+		cd ~/limonnyy_practice_bot; \
+		umask 077; \
+		backup="dump_before_deploy_$$(date +%Y%m%d_%H%M%S).sql"; \
+		docker compose exec -T postgres pg_dump -U practice_bot -d postgres > "$$backup"; \
+		test -s "$$backup"; \
+		echo "Database backup: $$backup"; \
+		git pull --ff-only; \
+		make rebuild; \
+		docker compose ps bot; \
+		docker compose logs bot --tail 100'
+
 export TIMER_IP TIMER_PORT
 
 .PHONY: enable-timer disable-timer
