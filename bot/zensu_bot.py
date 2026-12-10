@@ -21,9 +21,11 @@ from direct_messages import (EDIT_TEMPLATE, PARSE_START, SAVE_TEMPLATE,
                              CHATS_PICK_TYPE, CHATS_TOGGLE, CHATS_LEAVE, CHATS_FLOOR,
                              chats_pick_type, chats_toggle, chats_leave, chats_floor,
                              cancel, edit_template, parse_start, add_stickers,
+                             SET_MUTE_HOURS, save_mute_hours,
                              start, save_template, parse_job_type,
                              edit_response_type, parse_response_type, write_response,
                              edit_reminder_menu, save_reminder, save_reminder_message)
+from mute import mute
 from inline import inline_stat
 from plus_tracking import plus
 from post_scheduler import create_post_sc
@@ -63,8 +65,9 @@ def main() -> None:
         entry_points=[CommandHandler("start", start)],
         states={
             PARSE_START: [
-                CallbackQueryHandler(parse_start, pattern="timer|access|floor|chats_menu|add_stickers|add_job_type|edit_template|responses|rebuild|end|edit_reminder")
+                CallbackQueryHandler(parse_start, pattern="mute_hours|timer|access|floor|chats_menu|add_stickers|add_job_type|edit_template|responses|rebuild|end|edit_reminder")
             ],
+            SET_MUTE_HOURS: [MessageHandler(Filters.text & ~Filters.command, save_mute_hours)],
             ADD_STICKERS: [MessageHandler(Filters.all, add_stickers)],
             EDIT_TEMPLATE: [CallbackQueryHandler(edit_template, pattern=r"\d*")],
             SAVE_TEMPLATE: [MessageHandler(Filters.all, save_template)],
@@ -85,6 +88,8 @@ def main() -> None:
 
     dispatcher.add_handler(CommandHandler("access", access))
     dispatcher.add_handler(CommandHandler("timer", timer_command))
+
+    dispatcher.add_handler(CommandHandler("mute", mute))
 
     # Creates direct_messages handler
     dispatcher.add_handler(conv_handler)

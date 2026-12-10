@@ -1,3 +1,4 @@
+from mute import mute_hours
 """Commands which are publicly accessible through /command"""
 import logging
 from datetime import timedelta
@@ -33,6 +34,13 @@ HELP_TEXT = ("Отмечайся каждый день <a href = 'https://t.me/a
 MEME_LINE = "За отчёт я дарю мем."
 
 
+def mute_help():
+    return (
+        "<code>/mute @nickname</code> — голос за мут в Дзенсю или на втором этаже. "
+        f"Нужно пять голосов от участников с первым уровнем или выше. Мут — {mute_hours()} ч."
+    )
+
+
 def help_text(user_id, bot_username: str) -> str:
     """Help text for this user: the meme promise is struck out when memes are off."""
     meme_line = MEME_LINE if user_id is None or memes_enabled(user_id) else f"<s>{MEME_LINE}</s>"
@@ -43,7 +51,7 @@ def help_text(user_id, bot_username: str) -> str:
         if timer_url()
         else "Mini App с таймером медитации временно отключён."
     )
-    return HELP_TEXT.format(meme_line=meme_line, bot_username=bot_username) + f"\n\n<b>Таймер медитации</b>\n{timer_help}"
+    return HELP_TEXT.format(meme_line=meme_line, bot_username=bot_username) + f"\n\n<b>Таймер медитации</b>\n{timer_help}\n\n{mute_help()}"
 
 COMMANDS_TEXT = (
     "<b>Доступные команды:</b>\n"
@@ -54,7 +62,7 @@ COMMANDS_TEXT = (
     "<code>/lemon_on</code> — снова присылать мемы\n"
     "<code>/timer</code> — таймер медитации\n"
     "<code>/access</code> — ссылка на второй этаж (с первого уровня, в личке боту)\n"
-    "<code>/start</code> — меню (для админов)"
+    "<code>/start</code> — меню"
 )
 
 

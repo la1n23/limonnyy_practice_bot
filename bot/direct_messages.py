@@ -9,6 +9,7 @@ from telegram.error import BadRequest
 from constants import DEFAULT_REMINDER_MESSAGE
 from database import db_query, set_setting
 from access import SECOND_FLOOR_KEY, access_text, second_floor_chat_id
+from mute import MAX_MUTE_HOURS, MUTE_HOURS_KEY, mute_hours
 from job_chats import attach_chat, detach_chat, get_chat_type
 from refresh_posts import refresh_posts
 from responses import Responses
@@ -30,8 +31,9 @@ from timer_web import timer_command, timer_url
     CHATS_PICK_TYPE,
     CHATS_TOGGLE,
     CHATS_LEAVE,
-    CHATS_FLOOR
-) = range(15)
+    CHATS_FLOOR,
+    SET_MUTE_HOURS,
+) = range(16)
 
 # Response types the bot actually shows and what each one is for.
 RESPONSE_TYPES = {
@@ -87,6 +89,7 @@ def start_menu(user_id: int):
     if is_admin(user_id):
         reply_keyboard = [
             [InlineKeyboardButton("Доступ на второй этаж (/access)", callback_data="access")],
+            [InlineKeyboardButton("Настроить время мута", callback_data="mute_hours")],
             [InlineKeyboardButton("Настроить второй этаж", callback_data="floor")],
             [InlineKeyboardButton("Пятидневки и чаты", callback_data="chats_menu")],
             [InlineKeyboardButton("Добавить стикеры", callback_data="add_stickers")],
@@ -100,8 +103,9 @@ def start_menu(user_id: int):
     else:
         reply_keyboard = [
             [InlineKeyboardButton("Доступ на второй этаж (/access)", callback_data="access")],
-            [InlineKeyboardButton("Я не дзендзи. Пойти нахуй", callback_data="end")]
         ]
+
+        return InlineKeyboardMarkup(reply_keyboard)
 
     timer_label = "Таймер медитации · Mini App" if timer_url() else "Таймер медитации · временно отключён"
     reply_keyboard.insert(0, [InlineKeyboardButton(timer_label, callback_data="timer")])
@@ -111,6 +115,15 @@ def start_menu(user_id: int):
 def parse_start(update: Update, context: CallbackContext) -> int:
     logger.info(f"@{update.effective_user.username}, {update.effective_user.first_name} parse_start")
     query = update.callback_query
+    if query.data != "access" and not is_admin(update.effective_user.id):
+        query.answer("Настройка доступна только администраторам.", show_alert=True)
+        return ConversationHandler.END
+    if query.data == "mute_hours":
+        query.answer()
+        query.edit_message_text(
+            f"Текущее время мута — {mute_hours()} ч. Введи целое число от 1 до {MAX_MUTE_HOURS}."
+        )
+        return SET_MUTE_HOURS
     if query.data == "timer":
         query.answer()
         timer_command(update, context)
@@ -650,3 +663,18 @@ def chats_floor(update: Update, context: CallbackContext) -> int:
     except BadRequest as e:
         logger.info(f"Floor menu not redrawn: {e}")
     return CHATS_FLOOR
+
+
+def save_mute_hours(update, context):
+    message = update.effective_message
+    if not is_admin(update.effective_user.id):
+        message.reply_text("Настройка доступна только администраторам.")
+        return ConversationHandler.END
+    text = message.text.strip()
+    if not text.isascii() or not text.isdecimal() or len(text) > 4 or not 1 <= int(text) <= MAX_MUTE_HOURS:
+        message.reply_text(f"Введи целое число от 1 до {MAX_MUTE_HOURS}.")
+        return SET_MUTE_HOURS
+    hours = int(text)
+    set_setting(MUTE_HOURS_KEY, hours)
+    message.reply_text(f"Время мута — {hours} ч.", reply_markup=start_menu(update.effective_user.id))
+    return PARSE_START
