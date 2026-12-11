@@ -33,17 +33,21 @@ def mute(update, context):
         return reply("Команда доступна только в Дзенсю и на втором этаже.")
     if message.sender_chat or not user or user.is_bot or user_max_level(user.id) < 1:
         return reply("Голосовать за мут можно с первого уровня.")
-    if len(context.args) != 1 or not re.fullmatch(r"@[A-Za-z0-9_]{1,32}", context.args[0]):
-        return reply("Напиши /mute @nickname.")
-    nickname = context.args[0][1:].lower()
     original = message.reply_to_message
     author = original.from_user if original and not original.sender_chat else None
-    if author and (author.username or "").lower() == nickname:
+    nickname = None
+    if not context.args and author:
         candidates = [author.id]
+    elif len(context.args) == 1 and re.fullmatch(r"@[A-Za-z0-9_]{1,32}", context.args[0]):
+        nickname = context.args[0][1:].lower()
+        if author and (author.username or "").lower() == nickname:
+            candidates = [author.id]
+        else:
+            candidates = [row[0] for row in db_query(
+                f"select id from users where lower(username) = '{nickname}'"
+            )]
     else:
-        candidates = [row[0] for row in db_query(
-            f"select id from users where lower(username) = '{nickname}'"
-        )]
+        return reply("Ответь командой /mute на сообщение участника или напиши /mute @nickname.")
 
     target = None
     for candidate in candidates:
@@ -51,11 +55,11 @@ def mute(update, context):
             member = context.bot.get_chat_member(chat.id, candidate)
         except TelegramError:
             continue
-        if (member.user.username or "").lower() == nickname:
+        if nickname is None or (member.user.username or "").lower() == nickname:
             target = member
             break
     if target is None:
-        return reply("Не нашёл этот ник. Ответь командой /mute @nickname на сообщение участника.")
+        return reply("Не нашёл участника. Ответь командой /mute на его сообщение.")
     if target.user.id == user.id or target.user.is_bot or target.status in ("creator", "administrator"):
         return reply("Нельзя голосовать за мут себя, бота или администратора.")
 
@@ -100,4 +104,5 @@ def mute(update, context):
         return reply("Не удалось выдать мут. Голоса сохранены.")
     db_query(f"delete from mute_votes where {condition}", False)
     rest = "уходит на пятичасовой отдых" if hours == 5 else f"уходит на отдых на {hours} ч."
-    reply(f"@{target.user.username} {rest}")
+    name = f"@{target.user.username}" if target.user.username else target.user.full_name
+    reply(f"{name} {rest}")
