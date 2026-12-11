@@ -22,12 +22,16 @@ def tag_chat_ids():
     return chat_ids
 
 
+def level_tag(level):
+    return f"медитирует [{level}]"
+
+
 def set_level_tag(bot, chat_id, user_id, level):
     # PTB 13.15 has no wrapper for this newer Bot API method.
     try:
         updated = bool(bot.request.post(
             f"{bot.base_url}/setChatMemberTag",
-            data={"chat_id": chat_id, "user_id": user_id, "tag": f"медитирует [{level}]"},
+            data={"chat_id": chat_id, "user_id": user_id, "tag": level_tag(level)},
             timeout=5,
         ))
         if not updated:
