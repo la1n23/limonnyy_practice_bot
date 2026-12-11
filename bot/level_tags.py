@@ -27,7 +27,7 @@ def set_level_tag(bot, chat_id, user_id, level):
     try:
         updated = bool(bot.request.post(
             f"{bot.base_url}/setChatMemberTag",
-            data={"chat_id": chat_id, "user_id": user_id, "tag": f"[{level}]"},
+            data={"chat_id": chat_id, "user_id": user_id, "tag": f"медитирует [{level}]"},
             timeout=5,
         ))
         if not updated:
