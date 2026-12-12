@@ -50,6 +50,19 @@ def extract_status_change(
 
 def greet_chat_members(update: Update, context: CallbackContext) -> None:
     """Greets new users in chats"""
+    from access import user_max_level
+    from level_admins import DZENSU, grant_key, sync_level
+    from database import set_setting
+
+    change = update.chat_member
+    member = change.new_chat_member
+    uid = member.user.id
+    if change.chat.id == DZENSU and not member.user.is_bot:
+        if change.old_chat_member.status == "administrator" and change.from_user.id != context.bot.id:
+            set_setting(grant_key(uid), None)
+        if member.status == "member" and change.old_chat_member.status in ("left", "kicked", "restricted"):
+            sync_level(context.bot, uid, user_max_level(uid))
+
     result = extract_status_change(update.chat_member)
     if result is None:
         return

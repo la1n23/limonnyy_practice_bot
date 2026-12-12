@@ -4,6 +4,7 @@ from bot_functions import bot_message_to_chat
 from database import db_query
 from post_updater import PostUpdater
 from access import check_level_reward, user_max_level
+from level_admins import DZENSU, sync_level
 from level_tags import set_level_tag, tag_chat_ids
 from telegram import ParseMode
 
@@ -54,7 +55,8 @@ def stickers(update, context):
         if track_level:
             level = user_max_level(upd.user_id)
             if level > previous_level:
-                for chat_id in tag_chat_ids() | {upd.chat_id_user_reply}:
+                sync_level(context.bot, upd.user_id, level)
+                for chat_id in (tag_chat_ids() | {upd.chat_id_user_reply}) - {DZENSU}:
                     set_level_tag(context.bot, chat_id, upd.user_id, level)
 
 

@@ -8,7 +8,6 @@ Omit --apply to preview changes. Custom tags are left alone.
 import argparse
 from collections import Counter
 import os
-import re
 import time
 
 
@@ -21,7 +20,7 @@ def main():
     from telegram import Bot
     from telegram.error import RetryAfter
     from access import get_max_levels
-    from level_tags import level_tag, set_level_tag, tag_chat_ids
+    from level_tags import is_level_tag, level_tag, set_level_tag, tag_chat_ids
 
     bot = Bot(os.environ["TELEGRAM_TOKEN"])
     levels = get_max_levels()
@@ -56,7 +55,7 @@ def main():
             tag = member.get("tag") or ""
             if tag == level_tag(level):
                 counts["current"] += 1
-            elif tag and not re.fullmatch(r"(?:медитирует )?\[[0-9]+\]", tag):
+            elif tag and not is_level_tag(tag):
                 counts["custom"] += 1
             elif not args.apply:
                 counts["pending"] += 1

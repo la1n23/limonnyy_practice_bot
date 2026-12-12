@@ -86,6 +86,9 @@ def cancel_timer(cursor, user_id, timer_id):
 
 
 def complete_due_timers():
+    from access import user_max_level
+
+    completed = {}
     with timer_db() as cursor:
         cursor.execute(
             """UPDATE practice_timers SET status = 'completed'
@@ -94,6 +97,8 @@ def complete_due_timers():
                          ends_at AT TIME ZONE 'UTC' - minutes * interval '1 minute'"""
         )
         for timer_id, user_id, first_name, username, job_id, minutes, started_at in cursor.fetchall():
+            if user_id not in completed:
+                completed[user_id] = user_max_level(user_id)
             cursor.execute(
                 """INSERT INTO users (id, first_name, username) VALUES (%s, %s, %s)
                    ON CONFLICT (id) DO UPDATE SET first_name = excluded.first_name, username = excluded.username""",
@@ -105,6 +110,7 @@ def complete_due_timers():
                    ON CONFLICT (timer_id) WHERE timer_id IS NOT NULL DO NOTHING""",
                 (timer_id, user_id, job_id, minutes, started_at),
             )
+    return completed
 
 
 def publish_timer_posts(context):
@@ -147,8 +153,13 @@ def publish_timer_posts(context):
 
 def process_timers(context):
     from post_updater import rebuild_job
+    from access import user_max_level
+    from level_admins import sync_level
 
-    complete_due_timers()
+    for uid, previous in complete_due_timers().items():
+        level = user_max_level(uid)
+        if level > previous:
+            sync_level(context.bot, uid, level)
     publish_timer_posts(context)
     with timer_db() as cursor:
         cursor.execute("SELECT DISTINCT job_id FROM practice_timers WHERE status = 'completed' AND NOT refreshed")

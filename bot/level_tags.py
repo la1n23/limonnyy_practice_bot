@@ -1,5 +1,6 @@
 """Telegram member tags mirror the user's highest practice level."""
 import logging
+import re
 
 from access import second_floor_chat_id
 from database import db_query
@@ -43,3 +44,8 @@ def set_level_tag(bot, chat_id, user_id, level):
         logger.warning("Level tag not updated for user %s in chat %s (%s)",
                        user_id, chat_id, type(error).__name__)
         return False
+
+
+def is_level_tag(text):
+    """Recognize legacy numeric badges, including duplicates like (1) (2)."""
+    return bool(re.fullmatch(r"(?:медитирует\s*)?(?:(?:\[\d+\]|\(\d+\))\s*)+", text))
